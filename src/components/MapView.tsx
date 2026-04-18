@@ -96,9 +96,32 @@ export function MapView() {
     [visiblePins],
   );
 
+  const draggablePinIds = useMemo(
+    () =>
+      new Set(
+        visiblePins.filter((p) => p.user_id === user?.id || isAdmin).map((p) => p.id),
+      ),
+    [visiblePins, user?.id, isAdmin],
+  );
+
   const handleMapClick = (lat: number, lng: number) => {
     setSelected(null);
     setDraft({ latitude: lat, longitude: lng });
+  };
+
+  const handlePinDragEnd = async (pinId: string, lat: number, lng: number) => {
+    setPins((prev) =>
+      prev.map((p) => (p.id === pinId ? { ...p, latitude: lat, longitude: lng } : p)),
+    );
+    const { error } = await supabase
+      .from("pins")
+      .update({ latitude: lat, longitude: lng })
+      .eq("id", pinId);
+    if (error) {
+      toast.error("Couldn't move pin");
+    } else {
+      toast.success("Pin moved");
+    }
   };
 
   const toggleFilter = (t: PinType) => {
@@ -184,9 +207,10 @@ export function MapView() {
       {mounted && (
         <PinsMap
           center={center}
-          zoom={userPos ? 16 : 4}
+          zoom={userPos ? 18 : 4}
           userPos={userPos}
           pins={mapPins}
+          draggablePinIds={draggablePinIds}
           onMapClick={handleMapClick}
           onPinSelect={(pinId) => {
             const pin = visiblePins.find((item) => item.id === pinId);
@@ -194,13 +218,31 @@ export function MapView() {
             setDraft(null);
             setSelected(pin);
           }}
+          onPinDragEnd={handlePinDragEnd}
         />
       )}
 
-      {/* Hint */}
-      <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-[400] pointer-events-none">
-        <div className="bg-card/90 backdrop-blur px-3 py-1.5 rounded-full text-xs font-medium text-muted-foreground shadow-md border border-border">
-          Tap the map to drop a pin
+      {/* Bottom legend strip — SalesRabbit style */}
+      <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-[400] max-w-[calc(100vw-1.5rem)]">
+        <div className="bg-card/95 backdrop-blur px-2 py-1.5 rounded-2xl shadow-lg border border-border flex gap-1 overflow-x-auto">
+          {PIN_TYPES.map((t) => {
+            const count = pins.filter((p) => p.pin_type === t.value).length;
+            return (
+              <div
+                key={t.value}
+                className="flex flex-col items-center gap-0.5 px-2 py-1 min-w-[52px]"
+                title={t.label}
+              >
+                <span
+                  className="h-7 w-7 rounded-md flex items-center justify-center text-sm shadow-sm"
+                  style={{ background: t.color, color: "#fff" }}
+                >
+                  {t.emoji}
+                </span>
+                <span className="text-[10px] font-semibold text-foreground tabular-nums">{count}</span>
+              </div>
+            );
+          })}
         </div>
       </div>
 
