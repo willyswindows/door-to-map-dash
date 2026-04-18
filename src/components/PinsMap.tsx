@@ -183,6 +183,8 @@ export function PinsMap({
     if (!userPos) {
       userMarkerRef.current?.remove();
       userMarkerRef.current = null;
+      userAccuracyRef.current?.remove();
+      userAccuracyRef.current = null;
       return;
     }
 
@@ -190,12 +192,33 @@ export function PinsMap({
       userMarkerRef.current = L.marker(userPos, {
         icon: userLocationIcon,
         interactive: false,
+        keyboard: false,
+        zIndexOffset: 1000,
       }).addTo(map);
-      return;
+    } else {
+      userMarkerRef.current.setLatLng(userPos);
     }
 
-    userMarkerRef.current.setLatLng(userPos);
-  }, [userPos]);
+    if (userAccuracy && userAccuracy > 0) {
+      if (!userAccuracyRef.current) {
+        userAccuracyRef.current = L.circle(userPos, {
+          radius: userAccuracy,
+          color: "#3b82f6",
+          weight: 1,
+          opacity: 0.4,
+          fillColor: "#3b82f6",
+          fillOpacity: 0.12,
+          interactive: false,
+        }).addTo(map);
+      } else {
+        userAccuracyRef.current.setLatLng(userPos);
+        userAccuracyRef.current.setRadius(userAccuracy);
+      }
+    } else if (userAccuracyRef.current) {
+      userAccuracyRef.current.remove();
+      userAccuracyRef.current = null;
+    }
+  }, [userPos, userAccuracy]);
 
   const toggleLayer = () => {
     const map = mapRef.current;
