@@ -3,19 +3,26 @@ import { Map, ListOrdered, Calendar, User, Users } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
 
-const baseTabs = [
+type Tab = {
+  to: "/" | "/activity" | "/comebacks" | "/profile" | "/team";
+  label: string;
+  icon: typeof Map;
+  exact?: boolean;
+};
+
+const baseTabs: Tab[] = [
   { to: "/", label: "Map", icon: Map, exact: true },
   { to: "/activity", label: "Activity", icon: ListOrdered },
   { to: "/comebacks", label: "Comebacks", icon: Calendar },
   { to: "/profile", label: "Profile", icon: User },
-] as const;
+];
 
 export function BottomNav() {
   const { isAdmin } = useAuth();
   const location = useLocation();
 
-  const tabs = isAdmin
-    ? [...baseTabs, { to: "/team" as const, label: "Team", icon: Users, exact: false }]
+  const tabs: Tab[] = isAdmin
+    ? [...baseTabs, { to: "/team", label: "Team", icon: Users }]
     : baseTabs;
 
   return (
