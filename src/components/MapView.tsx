@@ -20,7 +20,10 @@ export function MapView() {
   const { user, isAdmin, signOut } = useAuth();
   const [mounted, setMounted] = useState(false);
   const [userPos, setUserPos] = useState<[number, number] | null>(null);
+  const [userAccuracy, setUserAccuracy] = useState<number | null>(null);
   const [locating, setLocating] = useState(false);
+  const watchIdRef = useRef<number | null>(null);
+  const hasCenteredRef = useRef(false);
   useEffect(() => {
     setMounted(true);
   }, []);
@@ -34,37 +37,52 @@ export function MapView() {
   const [mapCenter, setMapCenter] = useState<[number, number] | null>(null);
   const [mapZoom, setMapZoom] = useState<number | null>(null);
 
-  const locateMe = (recenter = true) => {
+  // Continuous location tracking (Google-Maps-style live dot)
+  useEffect(() => {
     if (!navigator.geolocation) {
-      toast.error("Location not supported on this device");
+      toast.message("Location unavailable", { description: "Showing default map view." });
       return;
     }
-    setLocating(true);
-    navigator.geolocation.getCurrentPosition(
+    const id = navigator.geolocation.watchPosition(
       (pos) => {
         const p: [number, number] = [pos.coords.latitude, pos.coords.longitude];
         setUserPos(p);
-        if (recenter) {
+        setUserAccuracy(pos.coords.accuracy ?? null);
+        setLocating(false);
+        if (!hasCenteredRef.current) {
+          hasCenteredRef.current = true;
           setMapCenter(p);
           setMapZoom(18);
         }
-        setLocating(false);
       },
       (err) => {
         setLocating(false);
-        toast.error("Couldn't get location", {
-          description: err.code === 1 ? "Permission denied — enable location access." : "Try again.",
-        });
+        if (err.code === 1) {
+          toast.error("Location permission denied", {
+            description: "Enable location access to see your position.",
+          });
+        }
       },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 1000 },
     );
-  };
-
-  // Geolocate user on first load
-  useEffect(() => {
-    locateMe(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    watchIdRef.current = id;
+    return () => {
+      if (watchIdRef.current !== null) {
+        navigator.geolocation.clearWatch(watchIdRef.current);
+        watchIdRef.current = null;
+      }
+    };
   }, []);
+
+  const recenterOnMe = () => {
+    if (userPos) {
+      setMapCenter(userPos);
+      setMapZoom(18);
+      return;
+    }
+    // No fix yet — show spinner; watchPosition will deliver shortly.
+    setLocating(true);
+  };
 
   // Load pins + subscribe to realtime
   useEffect(() => {
