@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Search, X, Loader2 } from "lucide-react";
-import { useMapsLibrary } from "@vis.gl/react-google-maps";
+import { APIProvider, useMapsLibrary } from "@vis.gl/react-google-maps";
 import { cn } from "@/lib/utils";
 import { loadGoogleMapsKey } from "@/lib/maps-key";
 import { APIProvider } from "@vis.gl/react-google-maps";
