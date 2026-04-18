@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import L, { type LatLngTuple, type Map as LeafletMap } from "leaflet";
-import { Locate, Layers } from "lucide-react";
+import { Locate, LocateFixed, Layers, Loader2 } from "lucide-react";
 import { getPinConfig, type PinType } from "@/lib/pin-types";
 
 L.Icon.Default.mergeOptions({
