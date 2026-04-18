@@ -233,34 +233,36 @@ export function MapView() {
         </Button>
       </div>
 
-      <MapContainer
-        center={center}
-        zoom={userPos ? 16 : 4}
-        className="h-full w-full"
-        zoomControl={false}
-      >
-        <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-          url="https://{s}.tile.openstreetmap.org/{z}/{y}/{x}.png"
-        />
-        <MapClickHandler onClick={handleMapClick} />
-        {userPos && <MyLocationMarker pos={userPos} />}
-        {userPos && <RecenterButton pos={userPos} />}
-
-        {visiblePins.map((pin) => (
-          <Marker
-            key={pin.id}
-            position={[pin.latitude, pin.longitude]}
-            icon={makePinIcon(pin.pin_type)}
-            eventHandlers={{
-              click: () => {
-                setDraft(null);
-                setSelected(pin);
-              },
-            }}
+      {mounted && (
+        <MapContainer
+          center={center}
+          zoom={userPos ? 16 : 4}
+          className="h-full w-full"
+          zoomControl={false}
+        >
+          <TileLayer
+            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+            url="https://{s}.tile.openstreetmap.org/{z}/{y}/{x}.png"
           />
-        ))}
-      </MapContainer>
+          <MapClickHandler onClick={handleMapClick} />
+          {userPos && <MyLocationMarker pos={userPos} />}
+          {userPos && <RecenterButton pos={userPos} />}
+
+          {visiblePins.map((pin) => (
+            <Marker
+              key={pin.id}
+              position={[pin.latitude, pin.longitude]}
+              icon={makePinIcon(pin.pin_type)}
+              eventHandlers={{
+                click: () => {
+                  setDraft(null);
+                  setSelected(pin);
+                },
+              }}
+            />
+          ))}
+        </MapContainer>
+      )}
 
       {/* Hint */}
       <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-[400] pointer-events-none">
