@@ -301,9 +301,9 @@ export function MapView() {
               </PopoverContent>
             </Popover>
 
-            <div data-tour="address-search" className="contents">
+            <div data-tour="address-search" className="w-72 max-w-[calc(100vw-9rem)]">
               <AddressSearch
-                className="w-72 max-w-[calc(100vw-9rem)]"
+                className="w-full"
                 onSelect={(lat, lng) => {
                   setMapCenter([lat, lng]);
                   setMapZoom(18);
