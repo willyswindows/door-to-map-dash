@@ -123,10 +123,16 @@ export function MapView() {
         .insert({ latitude: lat, longitude: lng, pin_type: type, user_id: user.id })
         .select()
         .single();
-      if (error) {
+      if (error || !data) {
         toast.error("Couldn't drop pin");
         return;
       }
+      // Optimistic add so the pin appears instantly even without realtime
+      setPins((prev) =>
+        prev.some((p) => p.id === data.id)
+          ? prev
+          : [{ ...(data as PinRecord), profiles: null } as PinWithProfile, ...prev],
+      );
       toast.success(`${PIN_TYPES.find((p) => p.value === type)?.label} dropped`, {
         action: {
           label: "Edit",
