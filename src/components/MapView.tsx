@@ -292,6 +292,8 @@ export function MapView() {
             setSelected(pin);
           }}
           onPinDragEnd={handlePinDragEnd}
+          onLocateMe={() => locateMe(true)}
+          locating={locating}
         />
       )}
 
