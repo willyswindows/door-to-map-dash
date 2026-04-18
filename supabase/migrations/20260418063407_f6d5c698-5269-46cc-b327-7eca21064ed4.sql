@@ -1,0 +1,1 @@
+ALTER TYPE public.pin_type ADD VALUE IF NOT EXISTS 'not_home';
