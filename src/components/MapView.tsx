@@ -6,9 +6,10 @@ import { PinSheet, type PinDraft, type PinRecord } from "@/components/PinSheet";
 import { PinsMap } from "@/components/PinsMap";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Filter, LogOut } from "lucide-react";
+import { Filter, LogOut, X } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { reverseGeocode } from "@/lib/geocode";
 
 export interface PinWithProfile extends PinRecord {
   profiles?: { full_name: string | null; email: string } | null;
@@ -26,6 +27,7 @@ export function MapView() {
   const [selected, setSelected] = useState<PinWithProfile | null>(null);
   const [filterTypes, setFilterTypes] = useState<Set<PinType>>(new Set(PIN_TYPES.map((p) => p.value)));
   const [showOnlyMine, setShowOnlyMine] = useState(false);
+  const [armedType, setArmedType] = useState<PinType | null>(null);
   const initialCenter = useRef<[number, number]>([39.8283, -98.5795]);
 
   // Geolocate user
@@ -111,8 +113,36 @@ export function MapView() {
     [visiblePins, user?.id, isAdmin],
   );
 
-  const handleMapClick = (lat: number, lng: number) => {
+  const handleMapClick = async (lat: number, lng: number) => {
     setSelected(null);
+    if (armedType && user) {
+      // Fast quick-drop: insert immediately, no sheet
+      const type = armedType;
+      const { data, error } = await supabase
+        .from("pins")
+        .insert({ latitude: lat, longitude: lng, pin_type: type, user_id: user.id })
+        .select()
+        .single();
+      if (error) {
+        toast.error("Couldn't drop pin");
+        return;
+      }
+      toast.success(`${PIN_TYPES.find((p) => p.value === type)?.label} dropped`, {
+        action: {
+          label: "Edit",
+          onClick: () => {
+            if (data) setSelected({ ...data, profiles: null } as PinWithProfile);
+          },
+        },
+      });
+      // Fire-and-forget address fill
+      reverseGeocode(lat, lng)
+        .then((addr) => {
+          if (data) supabase.from("pins").update({ address: addr }).eq("id", data.id);
+        })
+        .catch(() => {});
+      return;
+    }
     setDraft({ latitude: lat, longitude: lng });
   };
 
