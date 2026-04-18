@@ -239,62 +239,62 @@ export function MapView() {
 
   return (
     <div className="h-screen w-full relative">
-      {/* Top bar */}
-      <div className="absolute top-3 left-3 z-[1000] flex gap-2 items-start">
-        <Popover>
-          <PopoverTrigger asChild>
-            <Button variant="secondary" size="sm" className="h-11 shadow-lg gap-2">
-              <Filter className="h-4 w-4" />
-              Filter
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent align="start" className="w-64 p-3">
-            <div className="space-y-3">
-              <div>
-                <button
-                  type="button"
-                  onClick={() => setShowOnlyMine((v) => !v)}
-                  className={cn(
-                    "w-full text-left text-sm font-medium px-3 py-2 rounded-md border transition-colors",
-                    showOnlyMine
-                      ? "bg-primary text-primary-foreground border-primary"
-                      : "bg-card border-border hover:bg-accent",
-                  )}
-                >
-                  {showOnlyMine ? "Showing only my pins" : "Showing all team pins"}
-                </button>
-              </div>
-              <div className="space-y-1.5">
-                <p className="text-xs font-medium text-muted-foreground px-1 mb-1">Pin types</p>
-                {PIN_TYPES.map((t) => {
-                  const active = filterTypes.has(t.value);
-                  return (
+      {googleMapsKey ? (
+        <APIProvider apiKey={googleMapsKey} libraries={["places", "marker"]}>
+          {/* Top bar */}
+          <div className="absolute top-3 left-3 z-[1000] flex gap-2 items-start">
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button variant="secondary" size="sm" className="h-11 shadow-lg gap-2">
+                  <Filter className="h-4 w-4" />
+                  Filter
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="start" className="w-64 p-3">
+                <div className="space-y-3">
+                  <div>
                     <button
-                      key={t.value}
                       type="button"
-                      onClick={() => toggleFilter(t.value)}
+                      onClick={() => setShowOnlyMine((v) => !v)}
                       className={cn(
-                        "w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-sm transition-colors",
-                        active ? "bg-accent" : "opacity-50 hover:opacity-100",
+                        "w-full text-left text-sm font-medium px-3 py-2 rounded-md border transition-colors",
+                        showOnlyMine
+                          ? "bg-primary text-primary-foreground border-primary"
+                          : "bg-card border-border hover:bg-accent",
                       )}
                     >
-                      <span
-                        className="h-5 w-5 rounded-full flex items-center justify-center text-xs"
-                        style={{ background: t.color, color: "#fff" }}
-                      >
-                        {t.emoji}
-                      </span>
-                      <span className="flex-1 text-left">{t.label}</span>
+                      {showOnlyMine ? "Showing only my pins" : "Showing all team pins"}
                     </button>
-                  );
-                })}
-              </div>
-            </div>
-          </PopoverContent>
-        </Popover>
+                  </div>
+                  <div className="space-y-1.5">
+                    <p className="text-xs font-medium text-muted-foreground px-1 mb-1">Pin types</p>
+                    {PIN_TYPES.map((t) => {
+                      const active = filterTypes.has(t.value);
+                      return (
+                        <button
+                          key={t.value}
+                          type="button"
+                          onClick={() => toggleFilter(t.value)}
+                          className={cn(
+                            "w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-sm transition-colors",
+                            active ? "bg-accent" : "opacity-50 hover:opacity-100",
+                          )}
+                        >
+                          <span
+                            className="h-5 w-5 rounded-full flex items-center justify-center text-xs"
+                            style={{ background: t.color, color: "#fff" }}
+                          >
+                            {t.emoji}
+                          </span>
+                          <span className="flex-1 text-left">{t.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </PopoverContent>
+            </Popover>
 
-        {googleMapsKey ? (
-          <APIProvider apiKey={googleMapsKey} libraries={["places", "marker"]}>
             <AddressSearch
               className="w-72 max-w-[calc(100vw-9rem)]"
               onSelect={(lat, lng) => {
@@ -302,45 +302,42 @@ export function MapView() {
                 setMapZoom(18);
               }}
             />
-          </APIProvider>
-        ) : (
-          <div className="flex h-11 w-72 max-w-[calc(100vw-9rem)] items-center gap-2 rounded-md border border-border bg-card/95 px-3 text-sm text-muted-foreground shadow-lg">
-            {googleMapsError ? null : <Loader2 className="h-4 w-4 animate-spin" />}
-            <span>{googleMapsError ? "Search unavailable" : "Loading search…"}</span>
+
+            <Button
+              variant="secondary"
+              size="icon"
+              className="h-11 w-11 shadow-lg shrink-0"
+              onClick={() => signOut()}
+              aria-label="Sign out"
+            >
+              <LogOut className="h-4 w-4" />
+            </Button>
           </div>
-        )}
 
-        <Button
-          variant="secondary"
-          size="icon"
-          className="h-11 w-11 shadow-lg shrink-0"
-          onClick={() => signOut()}
-          aria-label="Sign out"
-        >
-          <LogOut className="h-4 w-4" />
-        </Button>
-      </div>
-
-      {mounted && googleMapsKey ? (
-        <APIProvider apiKey={googleMapsKey} libraries={["places", "marker"]}>
-          <PinsMap
-            center={center}
-            zoom={zoom}
-            userPos={userPos}
-            pins={mapPins}
-            draggablePinIds={draggablePinIds}
-            onMapClick={handleMapClick}
-            onPinSelect={(pinId) => {
-              const pin = visiblePins.find((item) => item.id === pinId);
-              if (!pin) return;
-              setDraft(null);
-              setSelected(pin);
-            }}
-            onPinDragEnd={handlePinDragEnd}
-            onLocateMe={recenterOnMe}
-            locating={locating}
-            userAccuracy={userAccuracy}
-          />
+          {mounted ? (
+            <PinsMap
+              center={center}
+              zoom={zoom}
+              userPos={userPos}
+              pins={mapPins}
+              draggablePinIds={draggablePinIds}
+              onMapClick={handleMapClick}
+              onPinSelect={(pinId) => {
+                const pin = visiblePins.find((item) => item.id === pinId);
+                if (!pin) return;
+                setDraft(null);
+                setSelected(pin);
+              }}
+              onPinDragEnd={handlePinDragEnd}
+              onLocateMe={recenterOnMe}
+              locating={locating}
+              userAccuracy={userAccuracy}
+            />
+          ) : (
+            <div className="flex h-full w-full items-center justify-center bg-muted text-sm text-muted-foreground">
+              Loading map…
+            </div>
+          )}
         </APIProvider>
       ) : (
         <div className="flex h-full w-full items-center justify-center bg-muted text-sm text-muted-foreground">
