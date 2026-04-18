@@ -292,13 +292,24 @@ export function MapView() {
             </div>
           </PopoverContent>
         </Popover>
-        <AddressSearch
-          className="w-72 max-w-[calc(100vw-9rem)]"
-          onSelect={(lat, lng) => {
-            setMapCenter([lat, lng]);
-            setMapZoom(18);
-          }}
-        />
+
+        {googleMapsKey ? (
+          <APIProvider apiKey={googleMapsKey} libraries={["places", "marker"]}>
+            <AddressSearch
+              className="w-72 max-w-[calc(100vw-9rem)]"
+              onSelect={(lat, lng) => {
+                setMapCenter([lat, lng]);
+                setMapZoom(18);
+              }}
+            />
+          </APIProvider>
+        ) : (
+          <div className="flex h-11 w-72 max-w-[calc(100vw-9rem)] items-center gap-2 rounded-md border border-border bg-card/95 px-3 text-sm text-muted-foreground shadow-lg">
+            {googleMapsError ? null : <Loader2 className="h-4 w-4 animate-spin" />}
+            <span>{googleMapsError ? "Search unavailable" : "Loading search…"}</span>
+          </div>
+        )}
+
         <Button
           variant="secondary"
           size="icon"
@@ -310,25 +321,31 @@ export function MapView() {
         </Button>
       </div>
 
-      {mounted && (
-        <PinsMap
-          center={center}
-          zoom={zoom}
-          userPos={userPos}
-          pins={mapPins}
-          draggablePinIds={draggablePinIds}
-          onMapClick={handleMapClick}
-          onPinSelect={(pinId) => {
-            const pin = visiblePins.find((item) => item.id === pinId);
-            if (!pin) return;
-            setDraft(null);
-            setSelected(pin);
-          }}
-          onPinDragEnd={handlePinDragEnd}
-          onLocateMe={recenterOnMe}
-          locating={locating}
-          userAccuracy={userAccuracy}
-        />
+      {mounted && googleMapsKey ? (
+        <APIProvider apiKey={googleMapsKey} libraries={["places", "marker"]}>
+          <PinsMap
+            center={center}
+            zoom={zoom}
+            userPos={userPos}
+            pins={mapPins}
+            draggablePinIds={draggablePinIds}
+            onMapClick={handleMapClick}
+            onPinSelect={(pinId) => {
+              const pin = visiblePins.find((item) => item.id === pinId);
+              if (!pin) return;
+              setDraft(null);
+              setSelected(pin);
+            }}
+            onPinDragEnd={handlePinDragEnd}
+            onLocateMe={recenterOnMe}
+            locating={locating}
+            userAccuracy={userAccuracy}
+          />
+        </APIProvider>
+      ) : (
+        <div className="flex h-full w-full items-center justify-center bg-muted text-sm text-muted-foreground">
+          {googleMapsError ?? "Loading map…"}
+        </div>
       )}
 
       {/* Quick-drop palette — tap to arm, tap map to drop instantly */}
