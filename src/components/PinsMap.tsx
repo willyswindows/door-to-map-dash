@@ -132,6 +132,7 @@ export function PinsMap({
       pinsLayer.clearLayers();
       pinsLayerRef.current = null;
       userMarkerRef.current = null;
+      userAccuracyRef.current = null;
       tileLayerRef.current = null;
       map.remove();
       mapRef.current = null;
