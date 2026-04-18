@@ -2,7 +2,17 @@ import { createContext, useContext, useEffect, useState, ReactNode } from "react
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 
-export type AppRole = "admin" | "rep";
+export type AppRole = "admin" | "rep" | "setter" | "closer" | "flyer";
+
+export const ROLE_LABELS: Record<AppRole, string> = {
+  admin: "Admin",
+  rep: "Rep",
+  setter: "Setter",
+  closer: "Closer",
+  flyer: "Flyer",
+};
+
+export const ASSIGNABLE_ROLES: AppRole[] = ["setter", "closer", "flyer"];
 
 interface Profile {
   id: string;
