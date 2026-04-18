@@ -7,6 +7,11 @@ export interface AddressSuggestion {
   lat: string;
   lon: string;
   place_id: number;
+  address?: {
+    state?: string;
+    region?: string;
+    country_code?: string;
+  };
 }
 
 interface AddressSearchProps {
@@ -37,21 +42,35 @@ export function AddressSearch({ onSelect, className }: AddressSearchProps) {
       const ctrl = new AbortController();
       abortRef.current = ctrl;
       try {
-        const res = await fetch(
-          `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=6&countrycodes=ca&viewbox=-139.06,60.00,-114.03,48.30&bounded=1&q=${encodeURIComponent(q)}`,
-          { headers: { Accept: "application/json" }, signal: ctrl.signal },
-        );
+        // Soft bias to BC (no `bounded=1` so partial matches still work),
+        // then filter to BC client-side. countrycodes=ca keeps it Canada-only.
+        const url =
+          `https://nominatim.openstreetmap.org/search` +
+          `?format=jsonv2&addressdetails=1&limit=10&countrycodes=ca` +
+          `&viewbox=-139.06,60.00,-114.03,48.30` +
+          `&q=${encodeURIComponent(q)}`;
+        const res = await fetch(url, {
+          headers: { Accept: "application/json" },
+          signal: ctrl.signal,
+        });
         if (!res.ok) throw new Error("search failed");
         const data: AddressSuggestion[] = await res.json();
-        setResults(data);
+        const bcOnly = data.filter((r) => {
+          const s = r.address?.state ?? r.address?.region ?? "";
+          return /british columbia/i.test(s);
+        });
+        setResults(bcOnly.slice(0, 6));
         setOpen(true);
         setActiveIdx(-1);
       } catch (err) {
-        if ((err as Error).name !== "AbortError") setResults([]);
+        if ((err as Error).name !== "AbortError") {
+          setResults([]);
+          setOpen(true);
+        }
       } finally {
         setLoading(false);
       }
-    }, 300);
+    }, 450);
     return () => clearTimeout(handle);
   }, [query]);
 
@@ -124,22 +143,28 @@ export function AddressSearch({ onSelect, className }: AddressSearchProps) {
         )}
       </div>
 
-      {open && results.length > 0 && (
+      {open && (
         <div className="absolute top-full left-0 right-0 mt-1 bg-popover border border-border rounded-md shadow-lg overflow-hidden max-h-80 overflow-y-auto">
-          {results.map((r, i) => (
-            <button
-              key={r.place_id}
-              type="button"
-              onMouseEnter={() => setActiveIdx(i)}
-              onClick={() => choose(r)}
-              className={cn(
-                "w-full text-left px-3 py-2 text-sm border-b border-border last:border-b-0 transition-colors",
-                i === activeIdx ? "bg-accent" : "hover:bg-accent/60",
-              )}
-            >
-              <div className="line-clamp-2">{r.display_name}</div>
-            </button>
-          ))}
+          {results.length > 0 ? (
+            results.map((r, i) => (
+              <button
+                key={r.place_id}
+                type="button"
+                onMouseEnter={() => setActiveIdx(i)}
+                onClick={() => choose(r)}
+                className={cn(
+                  "w-full text-left px-3 py-2 text-sm border-b border-border last:border-b-0 transition-colors",
+                  i === activeIdx ? "bg-accent" : "hover:bg-accent/60",
+                )}
+              >
+                <div className="line-clamp-2">{r.display_name}</div>
+              </button>
+            ))
+          ) : !loading && query.trim().length >= 3 ? (
+            <div className="px-3 py-3 text-sm text-muted-foreground">
+              No BC addresses found. Try adding city or postal code.
+            </div>
+          ) : null}
         </div>
       )}
     </div>
