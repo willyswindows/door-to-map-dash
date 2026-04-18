@@ -35,9 +35,13 @@ export const Route = createRootRoute({
       { name: "author", content: "Field Sales" },
       { name: "theme-color", content: "#1e3a8a" },
       { property: "og:title", content: "Field Sales — Door-to-Door Tracker" },
-      { property: "og:description", content: "Mobile-first field sales app for door-to-door teams." },
+      { property: "og:description", content: "Mobile-first field sales app for door-to-door teams. Drop pins, track leads, and follow up." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
+      { name: "twitter:title", content: "Field Sales — Door-to-Door Tracker" },
+      { name: "twitter:description", content: "Mobile-first field sales app for door-to-door teams. Drop pins, track leads, and follow up." },
+      { property: "og:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/fe4ba0ed-1c6a-4829-bbb0-e74102782533/id-preview-b833942e--1496be60-1b38-4cf4-982c-de19142eb048.lovable.app-1776493764361.png" },
+      { name: "twitter:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/fe4ba0ed-1c6a-4829-bbb0-e74102782533/id-preview-b833942e--1496be60-1b38-4cf4-982c-de19142eb048.lovable.app-1776493764361.png" },
     ],
     links: [
       {
