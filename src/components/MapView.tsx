@@ -15,7 +15,7 @@ export interface PinWithProfile extends PinRecord {
 }
 
 export function MapView() {
-  const { user, signOut } = useAuth();
+  const { user, isAdmin, signOut } = useAuth();
   const [mounted, setMounted] = useState(false);
   const [userPos, setUserPos] = useState<[number, number] | null>(null);
   useEffect(() => {
