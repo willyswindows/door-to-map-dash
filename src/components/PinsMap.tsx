@@ -84,6 +84,8 @@ export function PinsMap({
   onMapClick,
   onPinSelect,
   onPinDragEnd,
+  onLocateMe,
+  locating,
 }: PinsMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<LeafletMap | null>(null);
