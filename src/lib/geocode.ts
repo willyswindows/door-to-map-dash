@@ -1,16 +1,14 @@
+import { reverseGeocodeFn } from "./geocode.functions";
+
 /**
- * Reverse geocode a lat/lng to a human-readable address using Nominatim (OpenStreetMap).
- * No API key required. Be polite — Nominatim asks for ≤1 req/s.
+ * Reverse geocode a lat/lng to a human-readable address using Google Geocoding API.
+ * Runs on the server to keep the API key private.
  */
 export async function reverseGeocode(lat: number, lng: number): Promise<string> {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return "";
   try {
-    const res = await fetch(
-      `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`,
-      { headers: { Accept: "application/json" } },
-    );
-    if (!res.ok) return "";
-    const data = await res.json();
-    return data.display_name || "";
+    const res = await reverseGeocodeFn({ data: { lat, lng } });
+    return res.address ?? "";
   } catch {
     return "";
   }
