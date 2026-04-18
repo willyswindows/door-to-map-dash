@@ -317,7 +317,7 @@ export function MapView() {
       )}
 
       {/* Quick-drop palette — tap to arm, tap map to drop instantly */}
-      <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-[400] max-w-[calc(100vw-1.5rem)]">
+      <div className="fixed left-1/2 -translate-x-1/2 z-[400] max-w-[calc(100vw-1.5rem)] bottom-[calc(68px+env(safe-area-inset-bottom)+0.75rem)]">
         <div className="bg-card/95 backdrop-blur px-2 py-2 rounded-2xl shadow-lg border border-border flex gap-1 overflow-x-auto">
           {PIN_TYPES.map((t) => {
             const count = pins.filter((p) => p.pin_type === t.value).length;
@@ -359,7 +359,7 @@ export function MapView() {
 
       {/* Armed banner */}
       {armedType && (
-        <div className="absolute bottom-24 left-1/2 -translate-x-1/2 z-[400] pointer-events-auto">
+        <div className="fixed bottom-[calc(68px+env(safe-area-inset-bottom)+5.5rem)] left-1/2 -translate-x-1/2 z-[400] pointer-events-auto">
           <div
             className="flex items-center gap-2 pl-3 pr-1 py-1 rounded-full shadow-lg text-sm font-semibold text-white animate-in fade-in slide-in-from-bottom-2"
             style={{ background: PIN_TYPES.find((p) => p.value === armedType)?.color }}
