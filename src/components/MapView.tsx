@@ -241,6 +241,13 @@ export function MapView() {
             </div>
           </PopoverContent>
         </Popover>
+        <AddressSearch
+          className="w-72 max-w-[calc(100vw-9rem)]"
+          onSelect={(lat, lng) => {
+            setMapCenter([lat, lng]);
+            setMapZoom(18);
+          }}
+        />
       </div>
 
       <div className="absolute top-3 right-16 z-[400]">
@@ -258,7 +265,7 @@ export function MapView() {
       {mounted && (
         <PinsMap
           center={center}
-          zoom={userPos ? 18 : 4}
+          zoom={zoom}
           userPos={userPos}
           pins={mapPins}
           draggablePinIds={draggablePinIds}
