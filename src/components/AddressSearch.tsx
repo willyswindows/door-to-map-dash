@@ -3,7 +3,7 @@ import { Search, X, Loader2 } from "lucide-react";
 import { APIProvider, useMapsLibrary } from "@vis.gl/react-google-maps";
 import { cn } from "@/lib/utils";
 import { loadGoogleMapsKey } from "@/lib/maps-key";
-import { APIProvider } from "@vis.gl/react-google-maps";
+
 
 interface AddressSearchProps {
   onSelect: (lat: number, lng: number, label: string) => void;
