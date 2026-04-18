@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import L, { type LatLngTuple, type Map as LeafletMap } from "leaflet";
-import { Locate } from "lucide-react";
+import { Locate, Layers } from "lucide-react";
 import { getPinConfig, type PinType } from "@/lib/pin-types";
 
 L.Icon.Default.mergeOptions({
@@ -21,17 +21,27 @@ interface PinsMapProps {
   zoom: number;
   userPos: LatLngTuple | null;
   pins: MapPin[];
+  draggablePinIds?: Set<string>;
   onMapClick: (lat: number, lng: number) => void;
   onPinSelect: (pinId: string) => void;
+  onPinDragEnd?: (pinId: string, lat: number, lng: number) => void;
 }
 
-function makePinIcon(type: PinType) {
+function makeHousePinIcon(type: PinType) {
   const cfg = getPinConfig(type);
+  // SalesRabbit-style house silhouette
+  const svg = `
+    <svg viewBox="0 0 32 38" xmlns="http://www.w3.org/2000/svg">
+      <path d="M16 1 L2 12 L2 32 Q2 36 6 36 L26 36 Q30 36 30 32 L30 12 Z"
+        fill="${cfg.color}" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
+      <circle cx="16" cy="33" r="1.6" fill="#ffffff" opacity="0.85"/>
+    </svg>`;
   return L.divIcon({
     className: "",
-    iconSize: [32, 42],
-    iconAnchor: [16, 38],
-    html: `<div class="pin-marker" style="background:${cfg.color};color:#fff;"><span>${cfg.emoji}</span></div>`,
+    iconSize: [32, 38],
+    iconAnchor: [16, 36],
+    popupAnchor: [0, -32],
+    html: `<div class="house-pin">${svg}<span class="pin-emoji">${cfg.emoji}</span></div>`,
   });
 }
 
@@ -50,18 +60,37 @@ function resetLeafletContainer(element: HTMLDivElement) {
   element.innerHTML = "";
 }
 
-export function PinsMap({ center, zoom, userPos, pins, onMapClick, onPinSelect }: PinsMapProps) {
+const STREET_TILES = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
+const STREET_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+const SAT_TILES =
+  "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
+const SAT_ATTR = "Tiles &copy; Esri";
+
+export function PinsMap({
+  center,
+  zoom,
+  userPos,
+  pins,
+  draggablePinIds,
+  onMapClick,
+  onPinSelect,
+  onPinDragEnd,
+}: PinsMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<LeafletMap | null>(null);
   const pinsLayerRef = useRef<L.LayerGroup | null>(null);
   const userMarkerRef = useRef<L.Marker | null>(null);
+  const tileLayerRef = useRef<L.TileLayer | null>(null);
+  const layerModeRef = useRef<"satellite" | "street">("satellite");
   const onMapClickRef = useRef(onMapClick);
   const onPinSelectRef = useRef(onPinSelect);
+  const onPinDragEndRef = useRef(onPinDragEnd);
 
   useEffect(() => {
     onMapClickRef.current = onMapClick;
     onPinSelectRef.current = onPinSelect;
-  }, [onMapClick, onPinSelect]);
+    onPinDragEndRef.current = onPinDragEnd;
+  }, [onMapClick, onPinSelect, onPinDragEnd]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -71,9 +100,8 @@ export function PinsMap({ center, zoom, userPos, pins, onMapClick, onPinSelect }
 
     const map = L.map(container, { zoomControl: false }).setView(center, zoom);
 
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-    }).addTo(map);
+    const tile = L.tileLayer(SAT_TILES, { attribution: SAT_ATTR, maxZoom: 19 }).addTo(map);
+    tileLayerRef.current = tile;
 
     const pinsLayer = L.layerGroup().addTo(map);
     pinsLayerRef.current = pinsLayer;
@@ -90,11 +118,13 @@ export function PinsMap({ center, zoom, userPos, pins, onMapClick, onPinSelect }
       pinsLayer.clearLayers();
       pinsLayerRef.current = null;
       userMarkerRef.current = null;
+      tileLayerRef.current = null;
       map.remove();
       mapRef.current = null;
       resetLeafletContainer(container);
     };
-  }, [center, zoom]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -109,17 +139,28 @@ export function PinsMap({ center, zoom, userPos, pins, onMapClick, onPinSelect }
     pinsLayer.clearLayers();
 
     pins.forEach((pin) => {
+      const draggable = draggablePinIds?.has(pin.id) ?? false;
       const marker = L.marker([pin.latitude, pin.longitude], {
-        icon: makePinIcon(pin.pin_type),
+        icon: makeHousePinIcon(pin.pin_type),
+        draggable,
+        autoPan: draggable,
       });
 
       marker.on("click", () => {
         onPinSelectRef.current(pin.id);
       });
 
+      if (draggable) {
+        marker.on("dragend", (event) => {
+          const m = event.target as L.Marker;
+          const { lat, lng } = m.getLatLng();
+          onPinDragEndRef.current?.(pin.id, lat, lng);
+        });
+      }
+
       marker.addTo(pinsLayer);
     });
-  }, [pins]);
+  }, [pins, draggablePinIds]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -142,20 +183,45 @@ export function PinsMap({ center, zoom, userPos, pins, onMapClick, onPinSelect }
     userMarkerRef.current.setLatLng(userPos);
   }, [userPos]);
 
+  const toggleLayer = () => {
+    const map = mapRef.current;
+    const current = tileLayerRef.current;
+    if (!map || !current) return;
+    map.removeLayer(current);
+    const nextMode = layerModeRef.current === "satellite" ? "street" : "satellite";
+    layerModeRef.current = nextMode;
+    const next =
+      nextMode === "satellite"
+        ? L.tileLayer(SAT_TILES, { attribution: SAT_ATTR, maxZoom: 19 })
+        : L.tileLayer(STREET_TILES, { attribution: STREET_ATTR, maxZoom: 19 });
+    next.addTo(map);
+    tileLayerRef.current = next;
+  };
+
   return (
     <div className="relative h-full w-full">
       <div ref={containerRef} className="h-full w-full" />
 
-      {userPos && (
+      <div className="absolute right-3 top-3 z-[400] flex flex-col gap-2">
         <button
           type="button"
-          onClick={() => mapRef.current?.flyTo(userPos, 17)}
-          className="absolute right-3 top-3 z-[400] flex h-11 w-11 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-lg transition-colors hover:bg-accent"
-          aria-label="Recenter on my location"
+          onClick={toggleLayer}
+          className="flex h-11 w-11 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-lg transition-colors hover:bg-accent"
+          aria-label="Toggle map layer"
         >
-          <Locate className="h-5 w-5" />
+          <Layers className="h-5 w-5" />
         </button>
-      )}
+        {userPos && (
+          <button
+            type="button"
+            onClick={() => mapRef.current?.flyTo(userPos, 18)}
+            className="flex h-11 w-11 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-lg transition-colors hover:bg-accent"
+            aria-label="Recenter on my location"
+          >
+            <Locate className="h-5 w-5" />
+          </button>
+        )}
+      </div>
     </div>
   );
 }
