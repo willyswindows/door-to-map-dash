@@ -26,6 +26,24 @@ function AuthPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
+  const [resetting, setResetting] = useState(false);
+
+  const handleForgotPassword = async () => {
+    if (!email) {
+      toast.error("Enter your email above first");
+      return;
+    }
+    setResetting(true);
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: `${window.location.origin}/reset-password`,
+    });
+    setResetting(false);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    toast.success("Check your email for a reset link");
+  };
 
   if (!loading && session) {
     return <Navigate to="/" />;
@@ -110,6 +128,14 @@ function AuthPage() {
                 <Button type="submit" className="w-full h-11" disabled={submitting}>
                   {submitting ? "Signing in..." : "Sign in"}
                 </Button>
+                <button
+                  type="button"
+                  onClick={handleForgotPassword}
+                  disabled={resetting}
+                  className="w-full text-center text-xs text-muted-foreground hover:text-foreground transition-colors disabled:opacity-60"
+                >
+                  {resetting ? "Sending reset link…" : "Forgot your password?"}
+                </button>
               </form>
             </TabsContent>
 
