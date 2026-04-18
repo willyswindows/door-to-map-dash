@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useAuth, ROLE_LABELS } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { LogOut, User as UserIcon, Plug, Briefcase, Sheet } from "lucide-react";
+import { LogOut, User as UserIcon, Plug, Briefcase, Sheet, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 
 type Integration = {
@@ -46,8 +46,16 @@ export const Route = createFileRoute("/_authenticated/profile")({
 
 function ProfilePage() {
   const { profile, user, isAdmin, primaryRole, signOut, refreshProfile } = useAuth();
+  const navigate = useNavigate();
   const [fullName, setFullName] = useState(profile?.full_name ?? "");
   const [saving, setSaving] = useState(false);
+
+  const handleReplayTour = async () => {
+    await navigate({ to: "/" });
+    setTimeout(() => {
+      window.dispatchEvent(new Event("replay-tour"));
+    }, 250);
+  };
 
   const handleSave = async () => {
     if (!user) return;
@@ -142,6 +150,15 @@ function ProfilePage() {
       <Button
         variant="outline"
         className="w-full h-11 mt-6 gap-2"
+        onClick={handleReplayTour}
+      >
+        <Sparkles className="h-4 w-4" />
+        Replay tutorial
+      </Button>
+
+      <Button
+        variant="outline"
+        className="w-full h-11 mt-3 gap-2"
         onClick={() => signOut()}
       >
         <LogOut className="h-4 w-4" />

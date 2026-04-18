@@ -34,7 +34,7 @@ export function BottomNav() {
             ? location.pathname === tab.to
             : location.pathname.startsWith(tab.to);
           return (
-            <li key={tab.to} className="flex-1">
+            <li key={tab.to} className="flex-1" data-tour={`nav-${tab.to === "/" ? "map" : tab.to.slice(1)}`}>
               <Link
                 to={tab.to}
                 className={cn(

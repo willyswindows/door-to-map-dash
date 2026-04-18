@@ -8,6 +8,8 @@ import { PinsMap } from "@/components/PinsMap";
 import { AddressSearch } from "@/components/AddressSearch";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Tour, type TourStep } from "@/components/Tour";
+import { useTour } from "@/hooks/use-tour";
 import { Filter, LogOut, X, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -40,6 +42,62 @@ export function MapView() {
   const [mapZoom, setMapZoom] = useState<number | null>(null);
   const [googleMapsKey, setGoogleMapsKey] = useState<string | null>(null);
   const [googleMapsError, setGoogleMapsError] = useState<string | null>(null);
+
+  const tour = useTour("main-v1");
+
+  // Allow other parts of the app (e.g. Profile) to replay the tutorial.
+  useEffect(() => {
+    const handler = () => {
+      tour.reset();
+      tour.start();
+    };
+    window.addEventListener("replay-tour", handler);
+    return () => window.removeEventListener("replay-tour", handler);
+  }, [tour]);
+
+  const tourSteps: TourStep[] = [
+    {
+      title: "Welcome to Field Sales 👋",
+      body: "Quick tour of the map so you can start dropping pins like a pro. Takes 30 seconds.",
+      placement: "center",
+    },
+    {
+      selector: '[data-tour="quick-drop"]',
+      title: "Quick-drop a pin",
+      body: "Tap a pin type here, then tap the map to drop it instantly. Tap the same type again to deselect.",
+      placement: "top",
+    },
+    {
+      selector: '[data-tour="filter"]',
+      title: "Filter your view",
+      body: "Show or hide pin types, and toggle between just your pins or the whole team.",
+      placement: "bottom",
+    },
+    {
+      selector: '[data-tour="address-search"]',
+      title: "Jump to any address",
+      body: "Search any address to fly the map there — handy for prospecting a specific street.",
+      placement: "bottom",
+    },
+    {
+      selector: '[data-tour="nav-activity"]',
+      title: "Activity feed",
+      body: "See your recent pins and stats. Track your knocks, quotes, and sales over time.",
+      placement: "top",
+    },
+    {
+      selector: '[data-tour="nav-comebacks"]',
+      title: "Comebacks calendar",
+      body: "Anything you flag as a comeback shows up here so you never forget a follow-up.",
+      placement: "top",
+    },
+    {
+      selector: '[data-tour="nav-profile"]',
+      title: "Your profile",
+      body: "Edit your name, manage integrations, and replay this tutorial anytime.",
+      placement: "top",
+    },
+  ];
 
   // Continuous location tracking (Google-Maps-style live dot)
   useEffect(() => {
@@ -249,7 +307,7 @@ export function MapView() {
           <div className="absolute top-3 left-3 z-[1000] flex gap-2 items-start">
             <Popover>
               <PopoverTrigger asChild>
-                <Button variant="secondary" size="sm" className="h-11 shadow-lg gap-2">
+                <Button variant="secondary" size="sm" className="h-11 shadow-lg gap-2" data-tour="filter">
                   <Filter className="h-4 w-4" />
                   Filter
                 </Button>
@@ -299,13 +357,15 @@ export function MapView() {
               </PopoverContent>
             </Popover>
 
-            <AddressSearch
-              className="w-72 max-w-[calc(100vw-9rem)]"
-              onSelect={(lat, lng) => {
-                setMapCenter([lat, lng]);
-                setMapZoom(18);
-              }}
-            />
+            <div data-tour="address-search" className="w-72 max-w-[calc(100vw-9rem)]">
+              <AddressSearch
+                className="w-full"
+                onSelect={(lat, lng) => {
+                  setMapCenter([lat, lng]);
+                  setMapZoom(18);
+                }}
+              />
+            </div>
 
             <Button
               variant="secondary"
@@ -350,7 +410,7 @@ export function MapView() {
       )}
 
       {/* Quick-drop palette — tap to arm, tap map to drop instantly */}
-      <div className="fixed left-1/2 -translate-x-1/2 z-[400] max-w-[calc(100vw-1.5rem)] bottom-[calc(68px+env(safe-area-inset-bottom)+0.75rem)]">
+      <div className="fixed left-1/2 -translate-x-1/2 z-[400] max-w-[calc(100vw-1.5rem)] bottom-[calc(68px+env(safe-area-inset-bottom)+0.75rem)]" data-tour="quick-drop">
         <div className="bg-card/95 backdrop-blur px-2 py-2 rounded-2xl shadow-lg border border-border flex gap-1 overflow-x-auto">
           {PIN_TYPES.map((t) => {
             const count = pins.filter((p) => p.pin_type === t.value).length;
@@ -420,6 +480,13 @@ export function MapView() {
         onSaved={() => {
           // realtime will refresh
         }}
+      />
+
+      <Tour
+        steps={tourSteps}
+        open={tour.open}
+        onClose={tour.close}
+        onFinish={tour.finish}
       />
     </div>
   );
