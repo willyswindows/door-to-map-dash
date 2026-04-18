@@ -4,6 +4,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { PIN_TYPES, type PinType } from "@/lib/pin-types";
 import { PinSheet, type PinDraft, type PinRecord } from "@/components/PinSheet";
 import { PinsMap } from "@/components/PinsMap";
+import { AddressSearch } from "@/components/AddressSearch";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Filter, LogOut, X } from "lucide-react";
@@ -29,6 +30,8 @@ export function MapView() {
   const [showOnlyMine, setShowOnlyMine] = useState(false);
   const [armedType, setArmedType] = useState<PinType | null>(null);
   const initialCenter = useRef<[number, number]>([39.8283, -98.5795]);
+  const [mapCenter, setMapCenter] = useState<[number, number] | null>(null);
+  const [mapZoom, setMapZoom] = useState<number | null>(null);
 
   // Geolocate user
   useEffect(() => {
@@ -180,12 +183,13 @@ export function MapView() {
     });
   };
 
-  const center = userPos ?? initialCenter.current;
+  const center = mapCenter ?? userPos ?? initialCenter.current;
+  const zoom = mapZoom ?? (userPos ? 18 : 4);
 
   return (
     <div className="h-screen w-full relative">
       {/* Top bar */}
-      <div className="absolute top-3 left-3 z-[400] flex gap-2">
+      <div className="absolute top-3 left-3 z-[400] flex gap-2 items-start">
         <Popover>
           <PopoverTrigger asChild>
             <Button variant="secondary" size="sm" className="h-11 shadow-lg gap-2">
