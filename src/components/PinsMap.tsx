@@ -14,6 +14,7 @@ type MapPin = {
   latitude: number;
   longitude: number;
   pin_type: PinType;
+  label?: string | null;
 };
 
 interface PinsMapProps {
@@ -141,7 +142,7 @@ export function PinsMap({
     pins.forEach((pin) => {
       const draggable = draggablePinIds?.has(pin.id) ?? false;
       const marker = L.marker([pin.latitude, pin.longitude], {
-        icon: makeHousePinIcon(pin.pin_type),
+        icon: makeHousePinIcon(pin.pin_type, pin.label),
         draggable,
         autoPan: draggable,
       });

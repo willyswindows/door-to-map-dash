@@ -92,7 +92,14 @@ export function MapView() {
   );
 
   const mapPins = useMemo(
-    () => visiblePins.map(({ id, latitude, longitude, pin_type }) => ({ id, latitude, longitude, pin_type })),
+    () =>
+      visiblePins.map(({ id, latitude, longitude, pin_type, lead_name }) => ({
+        id,
+        latitude,
+        longitude,
+        pin_type,
+        label: lead_name?.trim() || null,
+      })),
     [visiblePins],
   );
 
