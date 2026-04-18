@@ -20,6 +20,7 @@ export function MapView() {
   const { user, isAdmin, signOut } = useAuth();
   const [mounted, setMounted] = useState(false);
   const [userPos, setUserPos] = useState<[number, number] | null>(null);
+  const [locating, setLocating] = useState(false);
   useEffect(() => {
     setMounted(true);
   }, []);
@@ -33,19 +34,36 @@ export function MapView() {
   const [mapCenter, setMapCenter] = useState<[number, number] | null>(null);
   const [mapZoom, setMapZoom] = useState<number | null>(null);
 
-  // Geolocate user
-  useEffect(() => {
-    if (!navigator.geolocation) return;
+  const locateMe = (recenter = true) => {
+    if (!navigator.geolocation) {
+      toast.error("Location not supported on this device");
+      return;
+    }
+    setLocating(true);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         const p: [number, number] = [pos.coords.latitude, pos.coords.longitude];
         setUserPos(p);
+        if (recenter) {
+          setMapCenter(p);
+          setMapZoom(18);
+        }
+        setLocating(false);
       },
-      () => {
-        toast.message("Location unavailable", { description: "Showing default map view." });
+      (err) => {
+        setLocating(false);
+        toast.error("Couldn't get location", {
+          description: err.code === 1 ? "Permission denied — enable location access." : "Try again.",
+        });
       },
-      { enableHighAccuracy: true, timeout: 10000 },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 },
     );
+  };
+
+  // Geolocate user on first load
+  useEffect(() => {
+    locateMe(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Load pins + subscribe to realtime
