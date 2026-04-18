@@ -248,13 +248,10 @@ export function MapView() {
             setMapZoom(18);
           }}
         />
-      </div>
-
-      <div className="absolute top-3 right-3 z-[1000]">
         <Button
           variant="secondary"
           size="icon"
-          className="h-11 w-11 shadow-lg"
+          className="h-11 w-11 shadow-lg shrink-0"
           onClick={() => signOut()}
           aria-label="Sign out"
         >
