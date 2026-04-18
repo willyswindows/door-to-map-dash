@@ -481,6 +481,13 @@ export function MapView() {
           // realtime will refresh
         }}
       />
+
+      <Tour
+        steps={tourSteps}
+        open={tour.open}
+        onClose={tour.close}
+        onFinish={tour.finish}
+      />
     </div>
   );
 }
