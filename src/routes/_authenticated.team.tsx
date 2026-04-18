@@ -158,11 +158,16 @@ function TeamPage() {
                     {(m.full_name?.[0] || m.email[0] || "?").toUpperCase()}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
+                    <div className="flex items-center gap-1.5 flex-wrap">
                       <p className="font-semibold truncate">{m.full_name || m.email}</p>
-                      <Badge variant={isAdminMember ? "default" : "secondary"} className="text-[10px]">
-                        {isAdminMember ? "Admin" : "Rep"}
-                      </Badge>
+                      {isAdminMember && (
+                        <Badge variant="default" className="text-[10px]">Admin</Badge>
+                      )}
+                      {ASSIGNABLE_ROLES.filter((r) => m.roles.includes(r)).map((r) => (
+                        <Badge key={r} variant="secondary" className="text-[10px]">
+                          {ROLE_LABELS[r]}
+                        </Badge>
+                      ))}
                       {!m.is_active && (
                         <Badge variant="outline" className="text-[10px] text-destructive border-destructive/40">
                           Inactive
