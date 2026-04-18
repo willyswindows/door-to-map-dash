@@ -21,6 +21,7 @@ interface PinsMapProps {
   center: LatLngTuple;
   zoom: number;
   userPos: LatLngTuple | null;
+  userAccuracy?: number | null;
   pins: MapPin[];
   draggablePinIds?: Set<string>;
   onMapClick: (lat: number, lng: number) => void;
