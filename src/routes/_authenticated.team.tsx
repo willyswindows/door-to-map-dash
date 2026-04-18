@@ -1,12 +1,13 @@
 import { createFileRoute, Navigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { useAuth } from "@/contexts/AuthContext";
+import { useAuth, ROLE_LABELS, ASSIGNABLE_ROLES, type AppRole } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Users, ShieldCheck, Shield } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/team")({
   head: () => ({
@@ -92,6 +93,23 @@ function TeamPage() {
       .eq("role", "admin");
     if (error) return toast.error(error.message);
     toast.success("Admin role removed");
+    loadMembers();
+  };
+
+  const toggleRole = async (userId: string, role: AppRole, hasIt: boolean) => {
+    if (hasIt) {
+      const { error } = await supabase
+        .from("user_roles")
+        .delete()
+        .eq("user_id", userId)
+        .eq("role", role);
+      if (error) return toast.error(error.message);
+      toast.success(`${ROLE_LABELS[role]} removed`);
+    } else {
+      const { error } = await supabase.from("user_roles").insert({ user_id: userId, role });
+      if (error) return toast.error(error.message);
+      toast.success(`Marked as ${ROLE_LABELS[role]}`);
+    }
     loadMembers();
   };
 
