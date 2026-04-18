@@ -101,16 +101,23 @@ export function MapView() {
     let active = true;
 
     const load = async () => {
-      const { data, error } = await supabase
-        .from("pins")
-        .select("*, profiles(full_name, email)")
-        .order("created_at", { ascending: false });
+      const [pinsRes, profilesRes] = await Promise.all([
+        supabase.from("pins").select("*").order("created_at", { ascending: false }),
+        supabase.from("profiles").select("id, full_name, email"),
+      ]);
       if (!active) return;
-      if (error) {
+      if (pinsRes.error) {
         toast.error("Failed to load pins");
         return;
       }
-      setPins((data ?? []) as PinWithProfile[]);
+      const profileMap = new Map(
+        (profilesRes.data ?? []).map((p) => [p.id, { full_name: p.full_name, email: p.email }]),
+      );
+      const enriched: PinWithProfile[] = (pinsRes.data ?? []).map((p) => ({
+        ...p,
+        profiles: profileMap.get(p.user_id) ?? null,
+      }));
+      setPins(enriched);
     };
     load();
 
