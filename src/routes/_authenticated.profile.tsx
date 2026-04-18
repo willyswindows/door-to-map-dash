@@ -46,8 +46,16 @@ export const Route = createFileRoute("/_authenticated/profile")({
 
 function ProfilePage() {
   const { profile, user, isAdmin, primaryRole, signOut, refreshProfile } = useAuth();
+  const navigate = useNavigate();
   const [fullName, setFullName] = useState(profile?.full_name ?? "");
   const [saving, setSaving] = useState(false);
+
+  const handleReplayTour = async () => {
+    await navigate({ to: "/" });
+    setTimeout(() => {
+      window.dispatchEvent(new Event("replay-tour"));
+    }, 250);
+  };
 
   const handleSave = async () => {
     if (!user) return;
