@@ -150,6 +150,15 @@ function ProfilePage() {
       <Button
         variant="outline"
         className="w-full h-11 mt-6 gap-2"
+        onClick={handleReplayTour}
+      >
+        <Sparkles className="h-4 w-4" />
+        Replay tutorial
+      </Button>
+
+      <Button
+        variant="outline"
+        className="w-full h-11 mt-3 gap-2"
         onClick={() => signOut()}
       >
         <LogOut className="h-4 w-4" />
