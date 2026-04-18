@@ -27,6 +27,7 @@ interface AuthContextValue {
   profile: Profile | null;
   roles: AppRole[];
   isAdmin: boolean;
+  primaryRole: AppRole;
   loading: boolean;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
@@ -90,6 +91,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (user) await loadUserData(user.id);
   };
 
+  // Pick the most descriptive non-admin role to show as the user's primary role
+  const primaryRole: AppRole =
+    (["closer", "setter", "flyer"] as AppRole[]).find((r) => roles.includes(r)) ??
+    (roles.includes("admin") ? "admin" : "rep");
+
   return (
     <AuthContext.Provider
       value={{
@@ -98,6 +104,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         profile,
         roles,
         isAdmin: roles.includes("admin"),
+        primaryRole,
         loading,
         signOut,
         refreshProfile,
