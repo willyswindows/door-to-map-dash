@@ -8,6 +8,8 @@ import { PinsMap } from "@/components/PinsMap";
 import { AddressSearch } from "@/components/AddressSearch";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Tour, type TourStep } from "@/components/Tour";
+import { useTour } from "@/hooks/use-tour";
 import { Filter, LogOut, X, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
