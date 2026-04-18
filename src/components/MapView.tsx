@@ -1,71 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { MapContainer, TileLayer, Marker, useMap, useMapEvents } from "react-leaflet";
-import L, { type LatLngExpression } from "leaflet";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
-import { PIN_TYPES, getPinConfig, type PinType } from "@/lib/pin-types";
+import { PIN_TYPES, type PinType } from "@/lib/pin-types";
 import { PinSheet, type PinDraft, type PinRecord } from "@/components/PinSheet";
+import { PinsMap } from "@/components/PinsMap";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Filter, Locate, LogOut } from "lucide-react";
+import { Filter, LogOut } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-
-// Fix default leaflet icon (otherwise broken in bundlers); we use custom anyway
-L.Icon.Default.mergeOptions({
-  iconUrl: "data:image/png;base64,iVBORw0KGgo=",
-  iconRetinaUrl: "data:image/png;base64,iVBORw0KGgo=",
-  shadowUrl: "data:image/png;base64,iVBORw0KGgo=",
-});
-
-function makePinIcon(type: PinType) {
-  const cfg = getPinConfig(type);
-  return L.divIcon({
-    className: "",
-    iconSize: [32, 42],
-    iconAnchor: [16, 38],
-    html: `<div class="pin-marker" style="background:${cfg.color};color:#fff;"><span>${cfg.emoji}</span></div>`,
-  });
-}
-
-function MyLocationMarker({ pos }: { pos: LatLngExpression }) {
-  const icon = useMemo(
-    () =>
-      L.divIcon({
-        className: "",
-        iconSize: [18, 18],
-        iconAnchor: [9, 9],
-        html: `<div style="width:18px;height:18px;border-radius:50%;background:#3b82f6;border:3px solid #fff;box-shadow:0 0 0 2px rgba(59,130,246,0.4),0 2px 6px rgba(0,0,0,0.3);"></div>`,
-      }),
-    [],
-  );
-  return <Marker position={pos} icon={icon} interactive={false} />;
-}
-
-function MapClickHandler({ onClick }: { onClick: (lat: number, lng: number) => void }) {
-  useMapEvents({
-    click: (e) => {
-      onClick(e.latlng.lat, e.latlng.lng);
-    },
-  });
-  return null;
-}
-
-function RecenterButton({ pos }: { pos: LatLngExpression | null }) {
-  const map = useMap();
-  return (
-    <button
-      type="button"
-      onClick={() => {
-        if (pos) map.flyTo(pos, 17);
-      }}
-      className="absolute right-3 top-3 z-[400] h-11 w-11 rounded-full bg-card text-foreground shadow-lg border border-border flex items-center justify-center hover:bg-accent transition-colors"
-      aria-label="Recenter on my location"
-    >
-      <Locate className="h-5 w-5" />
-    </button>
-  );
-}
 
 export interface PinWithProfile extends PinRecord {
   profiles?: { full_name: string | null; email: string } | null;
@@ -74,7 +17,7 @@ export interface PinWithProfile extends PinRecord {
 export function MapView() {
   const { user, signOut } = useAuth();
   const [mounted, setMounted] = useState(false);
-  const [userPos, setUserPos] = useState<LatLngExpression | null>(null);
+  const [userPos, setUserPos] = useState<[number, number] | null>(null);
   useEffect(() => {
     setMounted(true);
   }, []);
@@ -83,14 +26,14 @@ export function MapView() {
   const [selected, setSelected] = useState<PinWithProfile | null>(null);
   const [filterTypes, setFilterTypes] = useState<Set<PinType>>(new Set(PIN_TYPES.map((p) => p.value)));
   const [showOnlyMine, setShowOnlyMine] = useState(false);
-  const initialCenter = useRef<LatLngExpression>([39.8283, -98.5795]); // US center default
+  const initialCenter = useRef<[number, number]>([39.8283, -98.5795]);
 
   // Geolocate user
   useEffect(() => {
     if (!navigator.geolocation) return;
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        const p: LatLngExpression = [pos.coords.latitude, pos.coords.longitude];
+        const p: [number, number] = [pos.coords.latitude, pos.coords.longitude];
         setUserPos(p);
       },
       () => {
@@ -146,6 +89,11 @@ export function MapView() {
         return true;
       }),
     [pins, filterTypes, showOnlyMine, user?.id],
+  );
+
+  const mapPins = useMemo(
+    () => visiblePins.map(({ id, latitude, longitude, pin_type }) => ({ id, latitude, longitude, pin_type })),
+    [visiblePins],
   );
 
   const handleMapClick = (lat: number, lng: number) => {
@@ -234,34 +182,19 @@ export function MapView() {
       </div>
 
       {mounted && (
-        <MapContainer
+        <PinsMap
           center={center}
           zoom={userPos ? 16 : 4}
-          className="h-full w-full"
-          zoomControl={false}
-        >
-          <TileLayer
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-            url="https://{s}.tile.openstreetmap.org/{z}/{y}/{x}.png"
-          />
-          <MapClickHandler onClick={handleMapClick} />
-          {userPos && <MyLocationMarker pos={userPos} />}
-          {userPos && <RecenterButton pos={userPos} />}
-
-          {visiblePins.map((pin) => (
-            <Marker
-              key={pin.id}
-              position={[pin.latitude, pin.longitude]}
-              icon={makePinIcon(pin.pin_type)}
-              eventHandlers={{
-                click: () => {
-                  setDraft(null);
-                  setSelected(pin);
-                },
-              }}
-            />
-          ))}
-        </MapContainer>
+          userPos={userPos}
+          pins={mapPins}
+          onMapClick={handleMapClick}
+          onPinSelect={(pinId) => {
+            const pin = visiblePins.find((item) => item.id === pinId);
+            if (!pin) return;
+            setDraft(null);
+            setSelected(pin);
+          }}
+        />
       )}
 
       {/* Hint */}
