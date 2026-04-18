@@ -181,7 +181,27 @@ function TeamPage() {
                     </p>
                   </div>
                 </div>
-                <div className="flex gap-2 mt-3">
+                <div className="flex gap-1.5 mt-3 flex-wrap">
+                  {ASSIGNABLE_ROLES.map((r) => {
+                    const has = m.roles.includes(r);
+                    return (
+                      <button
+                        key={r}
+                        type="button"
+                        onClick={() => toggleRole(m.id, r, has)}
+                        className={cn(
+                          "px-3 py-1.5 rounded-full text-xs font-medium border transition-colors",
+                          has
+                            ? "bg-primary text-primary-foreground border-primary"
+                            : "bg-card text-muted-foreground border-border hover:bg-accent",
+                        )}
+                      >
+                        {ROLE_LABELS[r]}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="flex gap-2 mt-2">
                   {isAdminMember ? (
                     <Button
                       size="sm"
