@@ -1,80 +1,107 @@
 import { useEffect, useRef, useState } from "react";
 import { Search, X, Loader2 } from "lucide-react";
+import { useMapsLibrary } from "@vis.gl/react-google-maps";
 import { cn } from "@/lib/utils";
-
-export interface AddressSuggestion {
-  display_name: string;
-  lat: string;
-  lon: string;
-  place_id: number;
-  address?: {
-    state?: string;
-    region?: string;
-    country_code?: string;
-  };
-}
+import { loadGoogleMapsKey } from "@/lib/maps-key";
+import { APIProvider } from "@vis.gl/react-google-maps";
 
 interface AddressSearchProps {
   onSelect: (lat: number, lng: number, label: string) => void;
   className?: string;
 }
 
-export function AddressSearch({ onSelect, className }: AddressSearchProps) {
+/**
+ * Wrapper that ensures the Google Maps JS API is loaded before mounting the
+ * Places autocomplete widget. The APIProvider here is safe even if there is
+ * already one higher in the tree — the loader is idempotent.
+ */
+export function AddressSearch(props: AddressSearchProps) {
+  const [apiKey, setApiKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    loadGoogleMapsKey()
+      .then(setApiKey)
+      .catch(() => setApiKey(null));
+  }, []);
+
+  if (!apiKey) {
+    return (
+      <div
+        className={cn(
+          "flex h-11 items-center gap-2 rounded-md border border-border bg-card/95 px-3 text-sm text-muted-foreground shadow-lg",
+          props.className,
+        )}
+      >
+        <Loader2 className="h-4 w-4 animate-spin" />
+        <span>Loading search…</span>
+      </div>
+    );
+  }
+
+  return (
+    <APIProvider apiKey={apiKey} libraries={["places"]}>
+      <AddressSearchInner {...props} />
+    </APIProvider>
+  );
+}
+
+interface Suggestion {
+  placeId: string;
+  description: string;
+}
+
+function AddressSearchInner({ onSelect, className }: AddressSearchProps) {
+  const placesLib = useMapsLibrary("places");
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<AddressSuggestion[]>([]);
+  const [results, setResults] = useState<Suggestion[]>([]);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [activeIdx, setActiveIdx] = useState(-1);
   const wrapRef = useRef<HTMLDivElement>(null);
-  const abortRef = useRef<AbortController | null>(null);
+  const sessionRef = useRef<google.maps.places.AutocompleteSessionToken | null>(null);
+  const autoSvcRef = useRef<google.maps.places.AutocompleteService | null>(null);
+  const placesSvcRef = useRef<google.maps.places.PlacesService | null>(null);
 
-  // Debounced search
+  useEffect(() => {
+    if (!placesLib) return;
+    autoSvcRef.current = new placesLib.AutocompleteService();
+    sessionRef.current = new placesLib.AutocompleteSessionToken();
+    // PlacesService needs a DOM node — a detached div is fine.
+    placesSvcRef.current = new placesLib.PlacesService(document.createElement("div"));
+  }, [placesLib]);
+
   useEffect(() => {
     const q = query.trim();
-    if (q.length < 3) {
+    if (q.length < 3 || !autoSvcRef.current) {
       setResults([]);
       setLoading(false);
       return;
     }
     setLoading(true);
-    const handle = setTimeout(async () => {
-      abortRef.current?.abort();
-      const ctrl = new AbortController();
-      abortRef.current = ctrl;
-      try {
-        // Soft bias to BC (no `bounded=1` so partial matches still work),
-        // then filter to BC client-side. countrycodes=ca keeps it Canada-only.
-        const url =
-          `https://nominatim.openstreetmap.org/search` +
-          `?format=jsonv2&addressdetails=1&limit=10&countrycodes=ca` +
-          `&viewbox=-139.06,60.00,-114.03,48.30` +
-          `&q=${encodeURIComponent(q)}`;
-        const res = await fetch(url, {
-          headers: { Accept: "application/json" },
-          signal: ctrl.signal,
-        });
-        if (!res.ok) throw new Error("search failed");
-        const data: AddressSuggestion[] = await res.json();
-        const bcOnly = data.filter((r) => {
-          const s = r.address?.state ?? r.address?.region ?? "";
-          return /british columbia/i.test(s);
-        });
-        setResults(bcOnly.slice(0, 6));
-        setOpen(true);
-        setActiveIdx(-1);
-      } catch (err) {
-        if ((err as Error).name !== "AbortError") {
-          setResults([]);
+    const handle = setTimeout(() => {
+      autoSvcRef.current?.getPlacePredictions(
+        {
+          input: q,
+          sessionToken: sessionRef.current ?? undefined,
+          componentRestrictions: { country: "ca" },
+          types: ["address"],
+        },
+        (preds, status) => {
+          setLoading(false);
+          if (status !== google.maps.places.PlacesServiceStatus.OK || !preds) {
+            setResults([]);
+            setOpen(true);
+            return;
+          }
+          setResults(preds.map((p) => ({ placeId: p.place_id, description: p.description })));
           setOpen(true);
-        }
-      } finally {
-        setLoading(false);
-      }
-    }, 450);
+          setActiveIdx(-1);
+        },
+      );
+    }, 250);
     return () => clearTimeout(handle);
   }, [query]);
 
-  // Close on outside click
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
       if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
@@ -83,13 +110,26 @@ export function AddressSearch({ onSelect, className }: AddressSearchProps) {
     return () => document.removeEventListener("mousedown", onClick);
   }, []);
 
-  const choose = (s: AddressSuggestion) => {
-    const lat = parseFloat(s.lat);
-    const lng = parseFloat(s.lon);
-    if (Number.isNaN(lat) || Number.isNaN(lng)) return;
-    setQuery(s.display_name);
+  const choose = (s: Suggestion) => {
+    if (!placesSvcRef.current || !placesLib) return;
+    setQuery(s.description);
     setOpen(false);
-    onSelect(lat, lng, s.display_name);
+    placesSvcRef.current.getDetails(
+      {
+        placeId: s.placeId,
+        fields: ["geometry", "formatted_address"],
+        sessionToken: sessionRef.current ?? undefined,
+      },
+      (place, status) => {
+        // Start a new session for the next search (billing best-practice).
+        sessionRef.current = new placesLib.AutocompleteSessionToken();
+        if (status !== google.maps.places.PlacesServiceStatus.OK || !place?.geometry?.location) {
+          return;
+        }
+        const loc = place.geometry.location;
+        onSelect(loc.lat(), loc.lng(), place.formatted_address ?? s.description);
+      },
+    );
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -148,7 +188,7 @@ export function AddressSearch({ onSelect, className }: AddressSearchProps) {
           {results.length > 0 ? (
             results.map((r, i) => (
               <button
-                key={r.place_id}
+                key={r.placeId}
                 type="button"
                 onMouseEnter={() => setActiveIdx(i)}
                 onClick={() => choose(r)}
@@ -157,13 +197,11 @@ export function AddressSearch({ onSelect, className }: AddressSearchProps) {
                   i === activeIdx ? "bg-accent" : "hover:bg-accent/60",
                 )}
               >
-                <div className="line-clamp-2">{r.display_name}</div>
+                <div className="line-clamp-2">{r.description}</div>
               </button>
             ))
           ) : !loading && query.trim().length >= 3 ? (
-            <div className="px-3 py-3 text-sm text-muted-foreground">
-              No BC addresses found. Try adding city or postal code.
-            </div>
+            <div className="px-3 py-3 text-sm text-muted-foreground">No matches.</div>
           ) : null}
         </div>
       )}
