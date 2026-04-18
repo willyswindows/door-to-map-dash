@@ -301,14 +301,15 @@ export function MapView() {
               </PopoverContent>
             </Popover>
 
-            <AddressSearch
-              className="w-72 max-w-[calc(100vw-9rem)]"
-              data-tour="address-search"
-              onSelect={(lat, lng) => {
-                setMapCenter([lat, lng]);
-                setMapZoom(18);
-              }}
-            />
+            <div data-tour="address-search" className="contents">
+              <AddressSearch
+                className="w-72 max-w-[calc(100vw-9rem)]"
+                onSelect={(lat, lng) => {
+                  setMapCenter([lat, lng]);
+                  setMapZoom(18);
+                }}
+              />
+            </div>
 
             <Button
               variant="secondary"
