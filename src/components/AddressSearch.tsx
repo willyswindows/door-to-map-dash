@@ -40,9 +40,9 @@ export function AddressSearch({ onSelect, className }: AddressSearchProps) {
   const [loading, setLoading] = useState(false);
   const [activeIdx, setActiveIdx] = useState(-1);
   const wrapRef = useRef<HTMLDivElement>(null);
-  const sessionRef = useRef<AutocompleteSession | null>(null);
-  const autoSvcRef = useRef<{ getPlacePredictions: (request: Record<string, unknown>, callback: (predictions: Prediction[] | null, status: string) => void) => void } | null>(null);
-  const placesSvcRef = useRef<{ getDetails: (request: Record<string, unknown>, callback: (place: PlaceDetails | null, status: string) => void) => void } | null>(null);
+  const sessionRef = useRef<any>(null);
+  const autoSvcRef = useRef<any>(null);
+  const placesSvcRef = useRef<any>(null);
 
   useEffect(() => {
     if (!placesLib) return;

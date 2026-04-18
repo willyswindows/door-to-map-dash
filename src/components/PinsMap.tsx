@@ -190,7 +190,7 @@ function UserLocation({
   const map = useMap();
   const mapsLib = useMapsLibrary("maps");
   const markerLib = useMapsLibrary("marker");
-  const circleRef = useRef<{ setMap: (map: unknown) => void; setCenter: (center: { lat: number; lng: number }) => void; setRadius: (radius: number) => void } | null>(null);
+  const circleRef = useRef<any>(null);
 
   useEffect(() => {
     if (!map || !mapsLib) return;
