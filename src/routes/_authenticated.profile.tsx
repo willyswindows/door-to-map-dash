@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { useAuth } from "@/contexts/AuthContext";
+import { useAuth, ROLE_LABELS } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,7 +20,7 @@ export const Route = createFileRoute("/_authenticated/profile")({
 });
 
 function ProfilePage() {
-  const { profile, user, isAdmin, signOut, refreshProfile } = useAuth();
+  const { profile, user, isAdmin, primaryRole, signOut, refreshProfile } = useAuth();
   const [fullName, setFullName] = useState(profile?.full_name ?? "");
   const [saving, setSaving] = useState(false);
 
@@ -48,9 +48,10 @@ function ProfilePage() {
         </div>
         <h1 className="text-xl font-bold">{profile?.full_name || "Your profile"}</h1>
         <p className="text-sm text-muted-foreground">{profile?.email}</p>
-        <Badge variant={isAdmin ? "default" : "secondary"} className="mt-2">
-          {isAdmin ? "Admin" : "Rep"}
-        </Badge>
+        <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5">
+          {isAdmin && <Badge variant="default">Admin</Badge>}
+          <Badge variant={isAdmin ? "secondary" : "default"}>{ROLE_LABELS[primaryRole]}</Badge>
+        </div>
       </header>
 
       <div className="bg-card border border-border rounded-2xl p-5 space-y-4">

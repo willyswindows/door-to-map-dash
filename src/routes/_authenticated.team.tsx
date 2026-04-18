@@ -1,12 +1,13 @@
 import { createFileRoute, Navigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { useAuth } from "@/contexts/AuthContext";
+import { useAuth, ROLE_LABELS, ASSIGNABLE_ROLES, type AppRole } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Users, ShieldCheck, Shield } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/team")({
   head: () => ({
@@ -95,6 +96,23 @@ function TeamPage() {
     loadMembers();
   };
 
+  const toggleRole = async (userId: string, role: AppRole, hasIt: boolean) => {
+    if (hasIt) {
+      const { error } = await supabase
+        .from("user_roles")
+        .delete()
+        .eq("user_id", userId)
+        .eq("role", role);
+      if (error) return toast.error(error.message);
+      toast.success(`${ROLE_LABELS[role]} removed`);
+    } else {
+      const { error } = await supabase.from("user_roles").insert({ user_id: userId, role });
+      if (error) return toast.error(error.message);
+      toast.success(`Marked as ${ROLE_LABELS[role]}`);
+    }
+    loadMembers();
+  };
+
   const toggleActive = async (member: TeamMember) => {
     const { error } = await supabase
       .from("profiles")
@@ -140,11 +158,16 @@ function TeamPage() {
                     {(m.full_name?.[0] || m.email[0] || "?").toUpperCase()}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
+                    <div className="flex items-center gap-1.5 flex-wrap">
                       <p className="font-semibold truncate">{m.full_name || m.email}</p>
-                      <Badge variant={isAdminMember ? "default" : "secondary"} className="text-[10px]">
-                        {isAdminMember ? "Admin" : "Rep"}
-                      </Badge>
+                      {isAdminMember && (
+                        <Badge variant="default" className="text-[10px]">Admin</Badge>
+                      )}
+                      {ASSIGNABLE_ROLES.filter((r) => m.roles.includes(r)).map((r) => (
+                        <Badge key={r} variant="secondary" className="text-[10px]">
+                          {ROLE_LABELS[r]}
+                        </Badge>
+                      ))}
                       {!m.is_active && (
                         <Badge variant="outline" className="text-[10px] text-destructive border-destructive/40">
                           Inactive
@@ -158,7 +181,27 @@ function TeamPage() {
                     </p>
                   </div>
                 </div>
-                <div className="flex gap-2 mt-3">
+                <div className="flex gap-1.5 mt-3 flex-wrap">
+                  {ASSIGNABLE_ROLES.map((r) => {
+                    const has = m.roles.includes(r);
+                    return (
+                      <button
+                        key={r}
+                        type="button"
+                        onClick={() => toggleRole(m.id, r, has)}
+                        className={cn(
+                          "px-3 py-1.5 rounded-full text-xs font-medium border transition-colors",
+                          has
+                            ? "bg-primary text-primary-foreground border-primary"
+                            : "bg-card text-muted-foreground border-border hover:bg-accent",
+                        )}
+                      >
+                        {ROLE_LABELS[r]}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="flex gap-2 mt-2">
                   {isAdminMember ? (
                     <Button
                       size="sm"
