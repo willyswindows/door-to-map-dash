@@ -1,48 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Search, X, Loader2 } from "lucide-react";
-import { APIProvider, useMapsLibrary } from "@vis.gl/react-google-maps";
+import { useMapsLibrary } from "@vis.gl/react-google-maps";
 import { cn } from "@/lib/utils";
-import { loadGoogleMapsKey } from "@/lib/maps-key";
-
 
 interface AddressSearchProps {
   onSelect: (lat: number, lng: number, label: string) => void;
   className?: string;
-}
-
-/**
- * Wrapper that ensures the Google Maps JS API is loaded before mounting the
- * Places autocomplete widget. The APIProvider here is safe even if there is
- * already one higher in the tree — the loader is idempotent.
- */
-export function AddressSearch(props: AddressSearchProps) {
-  const [apiKey, setApiKey] = useState<string | null>(null);
-
-  useEffect(() => {
-    loadGoogleMapsKey()
-      .then(setApiKey)
-      .catch(() => setApiKey(null));
-  }, []);
-
-  if (!apiKey) {
-    return (
-      <div
-        className={cn(
-          "flex h-11 items-center gap-2 rounded-md border border-border bg-card/95 px-3 text-sm text-muted-foreground shadow-lg",
-          props.className,
-        )}
-      >
-        <Loader2 className="h-4 w-4 animate-spin" />
-        <span>Loading search…</span>
-      </div>
-    );
-  }
-
-  return (
-    <APIProvider apiKey={apiKey} libraries={["places"]}>
-      <AddressSearchInner {...props} />
-    </APIProvider>
-  );
 }
 
 interface Suggestion {
@@ -50,7 +13,26 @@ interface Suggestion {
   description: string;
 }
 
-function AddressSearchInner({ onSelect, className }: AddressSearchProps) {
+type AutocompleteSession = {
+  toString(): string;
+};
+
+type Prediction = {
+  place_id: string;
+  description: string;
+};
+
+type PlaceLocation = {
+  lat(): number;
+  lng(): number;
+};
+
+type PlaceDetails = {
+  geometry?: { location?: PlaceLocation };
+  formatted_address?: string;
+};
+
+export function AddressSearch({ onSelect, className }: AddressSearchProps) {
   const placesLib = useMapsLibrary("places");
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Suggestion[]>([]);
@@ -58,15 +40,14 @@ function AddressSearchInner({ onSelect, className }: AddressSearchProps) {
   const [loading, setLoading] = useState(false);
   const [activeIdx, setActiveIdx] = useState(-1);
   const wrapRef = useRef<HTMLDivElement>(null);
-  const sessionRef = useRef<google.maps.places.AutocompleteSessionToken | null>(null);
-  const autoSvcRef = useRef<google.maps.places.AutocompleteService | null>(null);
-  const placesSvcRef = useRef<google.maps.places.PlacesService | null>(null);
+  const sessionRef = useRef<AutocompleteSession | null>(null);
+  const autoSvcRef = useRef<{ getPlacePredictions: (request: Record<string, unknown>, callback: (predictions: Prediction[] | null, status: string) => void) => void } | null>(null);
+  const placesSvcRef = useRef<{ getDetails: (request: Record<string, unknown>, callback: (place: PlaceDetails | null, status: string) => void) => void } | null>(null);
 
   useEffect(() => {
     if (!placesLib) return;
     autoSvcRef.current = new placesLib.AutocompleteService();
     sessionRef.current = new placesLib.AutocompleteSessionToken();
-    // PlacesService needs a DOM node — a detached div is fine.
     placesSvcRef.current = new placesLib.PlacesService(document.createElement("div"));
   }, [placesLib]);
 
@@ -77,6 +58,7 @@ function AddressSearchInner({ onSelect, className }: AddressSearchProps) {
       setLoading(false);
       return;
     }
+
     setLoading(true);
     const handle = setTimeout(() => {
       autoSvcRef.current?.getPlacePredictions(
@@ -86,19 +68,25 @@ function AddressSearchInner({ onSelect, className }: AddressSearchProps) {
           componentRestrictions: { country: "ca" },
           types: ["address"],
         },
-        (preds, status) => {
+        (predictions, status) => {
           setLoading(false);
-          if (status !== google.maps.places.PlacesServiceStatus.OK || !preds) {
+          if (status !== "OK" || !predictions) {
             setResults([]);
             setOpen(true);
             return;
           }
-          setResults(preds.map((p) => ({ placeId: p.place_id, description: p.description })));
+          setResults(
+            predictions.map((prediction) => ({
+              placeId: prediction.place_id,
+              description: prediction.description,
+            })),
+          );
           setOpen(true);
           setActiveIdx(-1);
         },
       );
     }, 250);
+
     return () => clearTimeout(handle);
   }, [query]);
 
@@ -110,24 +98,22 @@ function AddressSearchInner({ onSelect, className }: AddressSearchProps) {
     return () => document.removeEventListener("mousedown", onClick);
   }, []);
 
-  const choose = (s: Suggestion) => {
+  const choose = (suggestion: Suggestion) => {
     if (!placesSvcRef.current || !placesLib) return;
-    setQuery(s.description);
+    setQuery(suggestion.description);
     setOpen(false);
+
     placesSvcRef.current.getDetails(
       {
-        placeId: s.placeId,
+        placeId: suggestion.placeId,
         fields: ["geometry", "formatted_address"],
         sessionToken: sessionRef.current ?? undefined,
       },
       (place, status) => {
-        // Start a new session for the next search (billing best-practice).
         sessionRef.current = new placesLib.AutocompleteSessionToken();
-        if (status !== google.maps.places.PlacesServiceStatus.OK || !place?.geometry?.location) {
-          return;
-        }
-        const loc = place.geometry.location;
-        onSelect(loc.lat(), loc.lng(), place.formatted_address ?? s.description);
+        const location = place?.geometry?.location;
+        if (status !== "OK" || !location) return;
+        onSelect(location.lat(), location.lng(), place?.formatted_address ?? suggestion.description);
       },
     );
   };
@@ -149,10 +135,12 @@ function AddressSearchInner({ onSelect, className }: AddressSearchProps) {
     }
   };
 
+  const loadingUi = !placesLib;
+
   return (
     <div ref={wrapRef} className={cn("relative", className)}>
       <div className="flex items-center h-11 bg-card/95 backdrop-blur rounded-md border border-border shadow-lg pl-3 pr-2 gap-2">
-        {loading ? (
+        {loading || loadingUi ? (
           <Loader2 className="h-4 w-4 text-muted-foreground animate-spin shrink-0" />
         ) : (
           <Search className="h-4 w-4 text-muted-foreground shrink-0" />
@@ -186,21 +174,21 @@ function AddressSearchInner({ onSelect, className }: AddressSearchProps) {
       {open && (
         <div className="absolute top-full left-0 right-0 mt-1 bg-popover border border-border rounded-md shadow-lg overflow-hidden max-h-80 overflow-y-auto">
           {results.length > 0 ? (
-            results.map((r, i) => (
+            results.map((result, i) => (
               <button
-                key={r.placeId}
+                key={result.placeId}
                 type="button"
                 onMouseEnter={() => setActiveIdx(i)}
-                onClick={() => choose(r)}
+                onClick={() => choose(result)}
                 className={cn(
                   "w-full text-left px-3 py-2 text-sm border-b border-border last:border-b-0 transition-colors",
                   i === activeIdx ? "bg-accent" : "hover:bg-accent/60",
                 )}
               >
-                <div className="line-clamp-2">{r.description}</div>
+                <div className="line-clamp-2">{result.description}</div>
               </button>
             ))
-          ) : !loading && query.trim().length >= 3 ? (
+          ) : !loading && !loadingUi && query.trim().length >= 3 ? (
             <div className="px-3 py-3 text-sm text-muted-foreground">No matches.</div>
           ) : null}
         </div>

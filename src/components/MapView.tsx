@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { APIProvider } from "@vis.gl/react-google-maps";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { PIN_TYPES, type PinType } from "@/lib/pin-types";
@@ -7,10 +8,11 @@ import { PinsMap } from "@/components/PinsMap";
 import { AddressSearch } from "@/components/AddressSearch";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Filter, LogOut, X } from "lucide-react";
+import { Filter, LogOut, X, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { reverseGeocode } from "@/lib/geocode";
+import { loadGoogleMapsKey } from "@/lib/maps-key";
 
 export interface PinWithProfile extends PinRecord {
   profiles?: { full_name: string | null; email: string } | null;
@@ -36,6 +38,8 @@ export function MapView() {
   const initialCenter = useRef<[number, number]>([39.8283, -98.5795]);
   const [mapCenter, setMapCenter] = useState<[number, number] | null>(null);
   const [mapZoom, setMapZoom] = useState<number | null>(null);
+  const [googleMapsKey, setGoogleMapsKey] = useState<string | null>(null);
+  const [googleMapsError, setGoogleMapsError] = useState<string | null>(null);
 
   // Continuous location tracking (Google-Maps-style live dot)
   useEffect(() => {
@@ -72,6 +76,17 @@ export function MapView() {
         watchIdRef.current = null;
       }
     };
+  }, []);
+
+  useEffect(() => {
+    loadGoogleMapsKey()
+      .then((key) => {
+        setGoogleMapsKey(key);
+        setGoogleMapsError(null);
+      })
+      .catch((error: Error) => {
+        setGoogleMapsError(error.message);
+      });
   }, []);
 
   const recenterOnMe = () => {
