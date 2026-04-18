@@ -222,16 +222,27 @@ export function PinsMap({
         >
           <Layers className="h-5 w-5" />
         </button>
-        {userPos && (
-          <button
-            type="button"
-            onClick={() => mapRef.current?.flyTo(userPos, 18)}
-            className="flex h-11 w-11 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-lg transition-colors hover:bg-accent"
-            aria-label="Recenter on my location"
-          >
+        <button
+          type="button"
+          onClick={() => {
+            if (onLocateMe) {
+              onLocateMe();
+            } else if (userPos) {
+              mapRef.current?.flyTo(userPos, 18);
+            }
+          }}
+          disabled={locating}
+          className="flex h-11 w-11 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-lg transition-colors hover:bg-accent disabled:opacity-60"
+          aria-label="Recenter on my location"
+        >
+          {locating ? (
+            <Loader2 className="h-5 w-5 animate-spin" />
+          ) : userPos ? (
+            <LocateFixed className="h-5 w-5 text-primary" />
+          ) : (
             <Locate className="h-5 w-5" />
-          </button>
-        )}
+          )}
+        </button>
       </div>
     </div>
   );
