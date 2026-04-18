@@ -148,6 +148,13 @@
 }
 
 /* SalesRabbit-style house pin marker */
+.house-pin-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 120px;
+  pointer-events: none;
+}
 .house-pin {
   position: relative;
   width: 32px;
@@ -155,6 +162,7 @@
   filter: drop-shadow(0 2px 3px rgba(0,0,0,0.45));
   cursor: pointer;
   transition: transform 0.15s ease;
+  pointer-events: auto;
 }
 .house-pin:hover {
   transform: translateY(-2px) scale(1.05);
@@ -177,4 +185,21 @@
   font-weight: 800;
   pointer-events: none;
   text-shadow: 0 1px 1px rgba(0,0,0,0.35);
+}
+.pin-label {
+  margin-top: 2px;
+  max-width: 110px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(17, 24, 39, 0.82);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+  pointer-events: none;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.35);
 }
