@@ -14,6 +14,7 @@ type MapPin = {
   latitude: number;
   longitude: number;
   pin_type: PinType;
+  label?: string | null;
 };
 
 interface PinsMapProps {
@@ -27,21 +28,27 @@ interface PinsMapProps {
   onPinDragEnd?: (pinId: string, lat: number, lng: number) => void;
 }
 
-function makeHousePinIcon(type: PinType) {
+function escapeHtml(s: string) {
+  return s.replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string,
+  );
+}
+
+function makeHousePinIcon(type: PinType, label?: string | null) {
   const cfg = getPinConfig(type);
-  // SalesRabbit-style house silhouette
   const svg = `
     <svg viewBox="0 0 32 38" xmlns="http://www.w3.org/2000/svg">
       <path d="M16 1 L2 12 L2 32 Q2 36 6 36 L26 36 Q30 36 30 32 L30 12 Z"
         fill="${cfg.color}" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
       <circle cx="16" cy="33" r="1.6" fill="#ffffff" opacity="0.85"/>
     </svg>`;
+  const labelHtml = label ? `<span class="pin-label">${escapeHtml(label)}</span>` : "";
   return L.divIcon({
     className: "",
-    iconSize: [32, 38],
-    iconAnchor: [16, 36],
+    iconSize: [120, 56],
+    iconAnchor: [60, 36],
     popupAnchor: [0, -32],
-    html: `<div class="house-pin">${svg}<span class="pin-emoji">${cfg.emoji}</span></div>`,
+    html: `<div class="house-pin-wrap"><div class="house-pin">${svg}<span class="pin-emoji">${cfg.emoji}</span></div>${labelHtml}</div>`,
   });
 }
 
@@ -141,7 +148,7 @@ export function PinsMap({
     pins.forEach((pin) => {
       const draggable = draggablePinIds?.has(pin.id) ?? false;
       const marker = L.marker([pin.latitude, pin.longitude], {
-        icon: makeHousePinIcon(pin.pin_type),
+        icon: makeHousePinIcon(pin.pin_type, pin.label),
         draggable,
         autoPan: draggable,
       });
