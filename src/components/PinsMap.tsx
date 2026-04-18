@@ -4,6 +4,7 @@ import {
   Map,
   AdvancedMarker,
   useMap,
+  useMapsLibrary,
   type MapMouseEvent,
 } from "@vis.gl/react-google-maps";
 import { Locate, LocateFixed, Layers, Loader2 } from "lucide-react";
@@ -34,7 +35,9 @@ interface PinsMapProps {
   locating?: boolean;
 }
 
-const MAP_ID = "doortodoor-map";
+// Demo Map ID — Google's officially supported public Map ID for AdvancedMarker.
+// Replace with a custom Map ID from Google Cloud Console for production styling.
+const MAP_ID = "DEMO_MAP_ID";
 
 export function PinsMap(props: PinsMapProps) {
   const [apiKey, setApiKey] = useState<string | null>(null);
@@ -63,7 +66,7 @@ export function PinsMap(props: PinsMapProps) {
   }
 
   return (
-    <APIProvider apiKey={apiKey} libraries={["places"]}>
+    <APIProvider apiKey={apiKey} libraries={["places", "marker"]}>
       <PinsMapInner {...props} />
     </APIProvider>
   );
@@ -83,6 +86,9 @@ function PinsMapInner({
   locating,
 }: PinsMapProps) {
   const [mapType, setMapType] = useState<"hybrid" | "roadmap">("hybrid");
+  // Wait for the marker library before rendering AdvancedMarker — without it,
+  // AdvancedMarker crashes with "Cannot read properties of undefined (reading 'get')".
+  const markerLib = useMapsLibrary("marker");
 
   const handleClick = useCallback(
     (event: MapMouseEvent) => {
@@ -108,15 +114,20 @@ function PinsMapInner({
       >
         <ProgrammaticCenter center={center} zoom={zoom} />
         <UserLocation userPos={userPos} accuracy={userAccuracy ?? null} />
-        {pins.map((pin) => (
-          <PinMarker
-            key={pin.id}
-            pin={pin}
-            draggable={draggablePinIds?.has(pin.id) ?? false}
-            onSelect={() => onPinSelect(pin.id)}
-            onDragEnd={onPinDragEnd}
-          />
-        ))}
+        {markerLib &&
+          pins
+            .filter(
+              (p) => Number.isFinite(p.latitude) && Number.isFinite(p.longitude),
+            )
+            .map((pin) => (
+              <PinMarker
+                key={pin.id}
+                pin={pin}
+                draggable={draggablePinIds?.has(pin.id) ?? false}
+                onSelect={() => onPinSelect(pin.id)}
+                onDragEnd={onPinDragEnd}
+              />
+            ))}
       </Map>
 
       <div className="absolute right-3 top-3 z-[400] flex flex-col gap-2">
@@ -148,10 +159,6 @@ function PinsMapInner({
   );
 }
 
-/**
- * Imperatively re-centers the map when parent state changes (e.g. after locate-me
- * or address search). Must be inside <Map> to access useMap().
- */
 function ProgrammaticCenter({ center, zoom }: { center: LatLng; zoom: number }) {
   const map = useMap();
   const lastRef = useRef<string>("");
@@ -221,17 +228,19 @@ function UserLocation({
   accuracy: number | null;
 }) {
   const map = useMap();
+  const mapsLib = useMapsLibrary("maps");
+  const markerLib = useMapsLibrary("marker");
   const circleRef = useRef<google.maps.Circle | null>(null);
 
   useEffect(() => {
-    if (!map) return;
+    if (!map || !mapsLib) return;
     if (!userPos || !accuracy || accuracy <= 0) {
       circleRef.current?.setMap(null);
       circleRef.current = null;
       return;
     }
     if (!circleRef.current) {
-      circleRef.current = new google.maps.Circle({
+      circleRef.current = new mapsLib.Circle({
         map,
         center: { lat: userPos[0], lng: userPos[1] },
         radius: accuracy,
@@ -246,10 +255,7 @@ function UserLocation({
       circleRef.current.setCenter({ lat: userPos[0], lng: userPos[1] });
       circleRef.current.setRadius(accuracy);
     }
-    return () => {
-      // Don't destroy on every re-render — only on full unmount handled below.
-    };
-  }, [map, userPos, accuracy]);
+  }, [map, mapsLib, userPos, accuracy]);
 
   useEffect(() => {
     return () => {
@@ -258,7 +264,7 @@ function UserLocation({
     };
   }, []);
 
-  if (!userPos) return null;
+  if (!userPos || !markerLib) return null;
 
   return (
     <AdvancedMarker
