@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import L, { type LatLngTuple, type Map as LeafletMap } from "leaflet";
-import { Locate, Layers } from "lucide-react";
+import { Locate, LocateFixed, Layers, Loader2 } from "lucide-react";
 import { getPinConfig, type PinType } from "@/lib/pin-types";
 
 L.Icon.Default.mergeOptions({
@@ -26,6 +26,8 @@ interface PinsMapProps {
   onMapClick: (lat: number, lng: number) => void;
   onPinSelect: (pinId: string) => void;
   onPinDragEnd?: (pinId: string, lat: number, lng: number) => void;
+  onLocateMe?: () => void;
+  locating?: boolean;
 }
 
 function escapeHtml(s: string) {
@@ -82,6 +84,8 @@ export function PinsMap({
   onMapClick,
   onPinSelect,
   onPinDragEnd,
+  onLocateMe,
+  locating,
 }: PinsMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<LeafletMap | null>(null);
@@ -218,16 +222,27 @@ export function PinsMap({
         >
           <Layers className="h-5 w-5" />
         </button>
-        {userPos && (
-          <button
-            type="button"
-            onClick={() => mapRef.current?.flyTo(userPos, 18)}
-            className="flex h-11 w-11 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-lg transition-colors hover:bg-accent"
-            aria-label="Recenter on my location"
-          >
+        <button
+          type="button"
+          onClick={() => {
+            if (onLocateMe) {
+              onLocateMe();
+            } else if (userPos) {
+              mapRef.current?.flyTo(userPos, 18);
+            }
+          }}
+          disabled={locating}
+          className="flex h-11 w-11 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-lg transition-colors hover:bg-accent disabled:opacity-60"
+          aria-label="Recenter on my location"
+        >
+          {locating ? (
+            <Loader2 className="h-5 w-5 animate-spin" />
+          ) : userPos ? (
+            <LocateFixed className="h-5 w-5 text-primary" />
+          ) : (
             <Locate className="h-5 w-5" />
-          </button>
-        )}
+          )}
+        </button>
       </div>
     </div>
   );
