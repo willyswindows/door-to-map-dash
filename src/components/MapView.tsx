@@ -189,7 +189,7 @@ export function MapView() {
   return (
     <div className="h-screen w-full relative">
       {/* Top bar */}
-      <div className="absolute top-3 left-3 z-[400] flex gap-2 items-start">
+      <div className="absolute top-3 left-3 z-[1000] flex gap-2 items-start">
         <Popover>
           <PopoverTrigger asChild>
             <Button variant="secondary" size="sm" className="h-11 shadow-lg gap-2">
@@ -248,13 +248,10 @@ export function MapView() {
             setMapZoom(18);
           }}
         />
-      </div>
-
-      <div className="absolute top-3 right-16 z-[400]">
         <Button
           variant="secondary"
           size="icon"
-          className="h-11 w-11 shadow-lg"
+          className="h-11 w-11 shadow-lg shrink-0"
           onClick={() => signOut()}
           aria-label="Sign out"
         >
