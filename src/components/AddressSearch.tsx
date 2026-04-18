@@ -38,7 +38,7 @@ export function AddressSearch({ onSelect, className }: AddressSearchProps) {
       abortRef.current = ctrl;
       try {
         const res = await fetch(
-          `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=6&q=${encodeURIComponent(q)}`,
+          `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=6&countrycodes=ca&viewbox=-139.06,60.00,-114.03,48.30&bounded=1&q=${encodeURIComponent(q)}`,
           { headers: { Accept: "application/json" }, signal: ctrl.signal },
         );
         if (!res.ok) throw new Error("search failed");
