@@ -21,6 +21,7 @@ interface PinsMapProps {
   center: LatLngTuple;
   zoom: number;
   userPos: LatLngTuple | null;
+  userAccuracy?: number | null;
   pins: MapPin[];
   draggablePinIds?: Set<string>;
   onMapClick: (lat: number, lng: number) => void;
@@ -56,9 +57,9 @@ function makeHousePinIcon(type: PinType, label?: string | null) {
 
 const userLocationIcon = L.divIcon({
   className: "",
-  iconSize: [18, 18],
-  iconAnchor: [9, 9],
-  html: `<div style="width:18px;height:18px;border-radius:50%;background:#3b82f6;border:3px solid #fff;box-shadow:0 0 0 2px rgba(59,130,246,0.4),0 2px 6px rgba(0,0,0,0.3);"></div>`,
+  iconSize: [22, 22],
+  iconAnchor: [11, 11],
+  html: `<div class="user-location-dot"><span class="user-location-pulse"></span><span class="user-location-core"></span></div>`,
 });
 
 function resetLeafletContainer(element: HTMLDivElement) {
@@ -79,6 +80,7 @@ export function PinsMap({
   center,
   zoom,
   userPos,
+  userAccuracy,
   pins,
   draggablePinIds,
   onMapClick,
@@ -91,6 +93,7 @@ export function PinsMap({
   const mapRef = useRef<LeafletMap | null>(null);
   const pinsLayerRef = useRef<L.LayerGroup | null>(null);
   const userMarkerRef = useRef<L.Marker | null>(null);
+  const userAccuracyRef = useRef<L.Circle | null>(null);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
   const layerModeRef = useRef<"satellite" | "street">("satellite");
   const onMapClickRef = useRef(onMapClick);
@@ -129,6 +132,7 @@ export function PinsMap({
       pinsLayer.clearLayers();
       pinsLayerRef.current = null;
       userMarkerRef.current = null;
+      userAccuracyRef.current = null;
       tileLayerRef.current = null;
       map.remove();
       mapRef.current = null;
@@ -180,6 +184,8 @@ export function PinsMap({
     if (!userPos) {
       userMarkerRef.current?.remove();
       userMarkerRef.current = null;
+      userAccuracyRef.current?.remove();
+      userAccuracyRef.current = null;
       return;
     }
 
@@ -187,12 +193,33 @@ export function PinsMap({
       userMarkerRef.current = L.marker(userPos, {
         icon: userLocationIcon,
         interactive: false,
+        keyboard: false,
+        zIndexOffset: 1000,
       }).addTo(map);
-      return;
+    } else {
+      userMarkerRef.current.setLatLng(userPos);
     }
 
-    userMarkerRef.current.setLatLng(userPos);
-  }, [userPos]);
+    if (userAccuracy && userAccuracy > 0) {
+      if (!userAccuracyRef.current) {
+        userAccuracyRef.current = L.circle(userPos, {
+          radius: userAccuracy,
+          color: "#3b82f6",
+          weight: 1,
+          opacity: 0.4,
+          fillColor: "#3b82f6",
+          fillOpacity: 0.12,
+          interactive: false,
+        }).addTo(map);
+      } else {
+        userAccuracyRef.current.setLatLng(userPos);
+        userAccuracyRef.current.setRadius(userAccuracy);
+      }
+    } else if (userAccuracyRef.current) {
+      userAccuracyRef.current.remove();
+      userAccuracyRef.current = null;
+    }
+  }, [userPos, userAccuracy]);
 
   const toggleLayer = () => {
     const map = mapRef.current;
