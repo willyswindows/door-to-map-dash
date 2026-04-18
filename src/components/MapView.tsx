@@ -43,6 +43,62 @@ export function MapView() {
   const [googleMapsKey, setGoogleMapsKey] = useState<string | null>(null);
   const [googleMapsError, setGoogleMapsError] = useState<string | null>(null);
 
+  const tour = useTour("main-v1");
+
+  // Allow other parts of the app (e.g. Profile) to replay the tutorial.
+  useEffect(() => {
+    const handler = () => {
+      tour.reset();
+      tour.start();
+    };
+    window.addEventListener("replay-tour", handler);
+    return () => window.removeEventListener("replay-tour", handler);
+  }, [tour]);
+
+  const tourSteps: TourStep[] = [
+    {
+      title: "Welcome to Field Sales 👋",
+      body: "Quick tour of the map so you can start dropping pins like a pro. Takes 30 seconds.",
+      placement: "center",
+    },
+    {
+      selector: '[data-tour="quick-drop"]',
+      title: "Quick-drop a pin",
+      body: "Tap a pin type here, then tap the map to drop it instantly. Tap the same type again to deselect.",
+      placement: "top",
+    },
+    {
+      selector: '[data-tour="filter"]',
+      title: "Filter your view",
+      body: "Show or hide pin types, and toggle between just your pins or the whole team.",
+      placement: "bottom",
+    },
+    {
+      selector: '[data-tour="address-search"]',
+      title: "Jump to any address",
+      body: "Search any address to fly the map there — handy for prospecting a specific street.",
+      placement: "bottom",
+    },
+    {
+      selector: '[data-tour="nav-activity"]',
+      title: "Activity feed",
+      body: "See your recent pins and stats. Track your knocks, quotes, and sales over time.",
+      placement: "top",
+    },
+    {
+      selector: '[data-tour="nav-comebacks"]',
+      title: "Comebacks calendar",
+      body: "Anything you flag as a comeback shows up here so you never forget a follow-up.",
+      placement: "top",
+    },
+    {
+      selector: '[data-tour="nav-profile"]',
+      title: "Your profile",
+      body: "Edit your name, manage integrations, and replay this tutorial anytime.",
+      placement: "top",
+    },
+  ];
+
   // Continuous location tracking (Google-Maps-style live dot)
   useEffect(() => {
     if (!navigator.geolocation) {
