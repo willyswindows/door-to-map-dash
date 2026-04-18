@@ -80,6 +80,7 @@ export function PinsMap({
   center,
   zoom,
   userPos,
+  userAccuracy,
   pins,
   draggablePinIds,
   onMapClick,
@@ -92,6 +93,7 @@ export function PinsMap({
   const mapRef = useRef<LeafletMap | null>(null);
   const pinsLayerRef = useRef<L.LayerGroup | null>(null);
   const userMarkerRef = useRef<L.Marker | null>(null);
+  const userAccuracyRef = useRef<L.Circle | null>(null);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
   const layerModeRef = useRef<"satellite" | "street">("satellite");
   const onMapClickRef = useRef(onMapClick);
