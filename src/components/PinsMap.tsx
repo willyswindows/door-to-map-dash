@@ -26,6 +26,8 @@ interface PinsMapProps {
   onMapClick: (lat: number, lng: number) => void;
   onPinSelect: (pinId: string) => void;
   onPinDragEnd?: (pinId: string, lat: number, lng: number) => void;
+  onLocateMe?: () => void;
+  locating?: boolean;
 }
 
 function escapeHtml(s: string) {
