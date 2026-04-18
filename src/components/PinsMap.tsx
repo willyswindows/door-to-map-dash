@@ -56,9 +56,9 @@ function makeHousePinIcon(type: PinType, label?: string | null) {
 
 const userLocationIcon = L.divIcon({
   className: "",
-  iconSize: [18, 18],
-  iconAnchor: [9, 9],
-  html: `<div style="width:18px;height:18px;border-radius:50%;background:#3b82f6;border:3px solid #fff;box-shadow:0 0 0 2px rgba(59,130,246,0.4),0 2px 6px rgba(0,0,0,0.3);"></div>`,
+  iconSize: [22, 22],
+  iconAnchor: [11, 11],
+  html: `<div class="user-location-dot"><span class="user-location-pulse"></span><span class="user-location-core"></span></div>`,
 });
 
 function resetLeafletContainer(element: HTMLDivElement) {
