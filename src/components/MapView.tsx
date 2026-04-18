@@ -298,7 +298,10 @@ export function MapView() {
                 >
                   {t.emoji}
                 </span>
-                <span className="text-[10px] font-semibold text-foreground tabular-nums leading-none mt-0.5">
+                <span className="text-[10px] font-semibold text-foreground leading-none mt-1 whitespace-nowrap">
+                  {t.label}
+                </span>
+                <span className="text-[9px] font-medium text-muted-foreground tabular-nums leading-none mt-0.5">
                   {count}
                 </span>
               </button>
