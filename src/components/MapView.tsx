@@ -201,8 +201,12 @@ export function MapView() {
       });
       // Fire-and-forget address fill
       reverseGeocode(lat, lng)
-        .then((addr) => {
-          if (data) supabase.from("pins").update({ address: addr }).eq("id", data.id);
+        .then(async (addr) => {
+          if (!data || !addr) return;
+          await supabase.from("pins").update({ address: addr }).eq("id", data.id);
+          setPins((prev) =>
+            prev.map((p) => (p.id === data.id ? { ...p, address: addr } : p)),
+          );
         })
         .catch(() => {});
       return;
