@@ -251,7 +251,7 @@ export function MapView() {
           <div className="absolute top-3 left-3 z-[1000] flex gap-2 items-start">
             <Popover>
               <PopoverTrigger asChild>
-                <Button variant="secondary" size="sm" className="h-11 shadow-lg gap-2">
+                <Button variant="secondary" size="sm" className="h-11 shadow-lg gap-2" data-tour="filter">
                   <Filter className="h-4 w-4" />
                   Filter
                 </Button>
@@ -303,6 +303,7 @@ export function MapView() {
 
             <AddressSearch
               className="w-72 max-w-[calc(100vw-9rem)]"
+              data-tour="address-search"
               onSelect={(lat, lng) => {
                 setMapCenter([lat, lng]);
                 setMapZoom(18);
@@ -352,7 +353,7 @@ export function MapView() {
       )}
 
       {/* Quick-drop palette — tap to arm, tap map to drop instantly */}
-      <div className="fixed left-1/2 -translate-x-1/2 z-[400] max-w-[calc(100vw-1.5rem)] bottom-[calc(68px+env(safe-area-inset-bottom)+0.75rem)]">
+      <div className="fixed left-1/2 -translate-x-1/2 z-[400] max-w-[calc(100vw-1.5rem)] bottom-[calc(68px+env(safe-area-inset-bottom)+0.75rem)]" data-tour="quick-drop">
         <div className="bg-card/95 backdrop-blur px-2 py-2 rounded-2xl shadow-lg border border-border flex gap-1 overflow-x-auto">
           {PIN_TYPES.map((t) => {
             const count = pins.filter((p) => p.pin_type === t.value).length;
