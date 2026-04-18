@@ -259,29 +259,63 @@ export function MapView() {
         />
       )}
 
-      {/* Bottom legend strip — SalesRabbit style */}
+      {/* Quick-drop palette — tap to arm, tap map to drop instantly */}
       <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-[400] max-w-[calc(100vw-1.5rem)]">
-        <div className="bg-card/95 backdrop-blur px-2 py-1.5 rounded-2xl shadow-lg border border-border flex gap-1 overflow-x-auto">
+        <div className="bg-card/95 backdrop-blur px-2 py-2 rounded-2xl shadow-lg border border-border flex gap-1 overflow-x-auto">
           {PIN_TYPES.map((t) => {
             const count = pins.filter((p) => p.pin_type === t.value).length;
+            const active = armedType === t.value;
             return (
-              <div
+              <button
                 key={t.value}
-                className="flex flex-col items-center gap-0.5 px-2 py-1 min-w-[52px]"
-                title={t.label}
+                type="button"
+                onClick={() => setArmedType((cur) => (cur === t.value ? null : t.value))}
+                className={cn(
+                  "flex flex-col items-center gap-0.5 px-2 py-1.5 min-w-[58px] rounded-xl transition-all",
+                  active
+                    ? "scale-105 ring-2 ring-offset-1 ring-offset-card"
+                    : "hover:bg-accent",
+                )}
+                style={active ? ({ "--tw-ring-color": t.color } as React.CSSProperties) : undefined}
+                title={`Tap, then tap the map to drop a ${t.label}`}
               >
                 <span
-                  className="h-7 w-7 rounded-md flex items-center justify-center text-sm shadow-sm"
+                  className={cn(
+                    "h-8 w-8 rounded-lg flex items-center justify-center text-base shadow-sm transition-transform",
+                    active && "scale-110",
+                  )}
                   style={{ background: t.color, color: "#fff" }}
                 >
                   {t.emoji}
                 </span>
-                <span className="text-[10px] font-semibold text-foreground tabular-nums">{count}</span>
-              </div>
+                <span className="text-[10px] font-semibold text-foreground tabular-nums leading-none mt-0.5">
+                  {count}
+                </span>
+              </button>
             );
           })}
         </div>
       </div>
+
+      {/* Armed banner */}
+      {armedType && (
+        <div className="absolute bottom-24 left-1/2 -translate-x-1/2 z-[400] pointer-events-auto">
+          <div
+            className="flex items-center gap-2 pl-3 pr-1 py-1 rounded-full shadow-lg text-sm font-semibold text-white animate-in fade-in slide-in-from-bottom-2"
+            style={{ background: PIN_TYPES.find((p) => p.value === armedType)?.color }}
+          >
+            <span>Tap map to drop {PIN_TYPES.find((p) => p.value === armedType)?.label}</span>
+            <button
+              type="button"
+              onClick={() => setArmedType(null)}
+              className="h-7 w-7 rounded-full bg-black/20 flex items-center justify-center hover:bg-black/30"
+              aria-label="Cancel"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
 
       <PinSheet
         draft={draft}
