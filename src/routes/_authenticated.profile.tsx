@@ -6,8 +6,33 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { LogOut, User as UserIcon } from "lucide-react";
+import { LogOut, User as UserIcon, Plug, Briefcase, Sheet } from "lucide-react";
 import { toast } from "sonner";
+
+type Integration = {
+  id: "jobber" | "google_sheets";
+  name: string;
+  description: string;
+  icon: typeof Briefcase;
+  iconBg: string;
+};
+
+const INTEGRATIONS: Integration[] = [
+  {
+    id: "jobber",
+    name: "Jobber",
+    description: "Sync sales and quotes to Jobber as jobs and clients.",
+    icon: Briefcase,
+    iconBg: "#1a73e8",
+  },
+  {
+    id: "google_sheets",
+    name: "Google Sheets",
+    description: "Auto-export pin activity to a spreadsheet for reporting.",
+    icon: Sheet,
+    iconBg: "#0f9d58",
+  },
+];
 
 export const Route = createFileRoute("/_authenticated/profile")({
   head: () => ({
@@ -69,9 +94,54 @@ function ProfilePage() {
         </Button>
       </div>
 
+      {/* Integrations — skeleton/placeholder UI */}
+      <section className="mt-6">
+        <div className="flex items-center gap-2 mb-3 px-1">
+          <Plug className="h-4 w-4 text-muted-foreground" />
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+            Integrations
+          </h2>
+        </div>
+        <div className="bg-card border border-border rounded-2xl divide-y divide-border overflow-hidden">
+          {INTEGRATIONS.map((it) => {
+            const Icon = it.icon;
+            return (
+              <div key={it.id} className="flex items-center gap-3 p-4">
+                <div
+                  className="h-10 w-10 rounded-lg flex items-center justify-center text-white shrink-0"
+                  style={{ background: it.iconBg }}
+                >
+                  <Icon className="h-5 w-5" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <p className="font-semibold truncate">{it.name}</p>
+                    <Badge variant="secondary" className="text-[10px] py-0 px-1.5 font-medium">
+                      Coming soon
+                    </Badge>
+                  </div>
+                  <p className="text-xs text-muted-foreground line-clamp-2 mt-0.5">
+                    {it.description}
+                  </p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled
+                  className="shrink-0 h-9"
+                  onClick={() => toast.message(`${it.name} integration coming soon`)}
+                >
+                  Connect
+                </Button>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
       <Button
         variant="outline"
-        className="w-full h-11 mt-4 gap-2"
+        className="w-full h-11 mt-6 gap-2"
         onClick={() => signOut()}
       >
         <LogOut className="h-4 w-4" />
