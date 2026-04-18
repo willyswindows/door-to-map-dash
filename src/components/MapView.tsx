@@ -95,13 +95,17 @@ export function MapView() {
 
   const mapPins = useMemo(
     () =>
-      visiblePins.map(({ id, latitude, longitude, pin_type, lead_name }) => ({
-        id,
-        latitude,
-        longitude,
-        pin_type,
-        label: lead_name?.trim() || null,
-      })),
+      visiblePins.map(({ id, latitude, longitude, pin_type, lead_name }) => {
+        const typeLabel = PIN_TYPES.find((p) => p.value === pin_type)?.label ?? pin_type;
+        const name = lead_name?.trim();
+        return {
+          id,
+          latitude,
+          longitude,
+          pin_type,
+          label: name ? `${name} · ${typeLabel}` : typeLabel,
+        };
+      }),
     [visiblePins],
   );
 
