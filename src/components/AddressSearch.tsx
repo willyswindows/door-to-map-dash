@@ -68,7 +68,7 @@ export function AddressSearch({ onSelect, className }: AddressSearchProps) {
           componentRestrictions: { country: "ca" },
           types: ["address"],
         },
-        (predictions, status) => {
+        (predictions: Prediction[] | null, status: string) => {
           setLoading(false);
           if (status !== "OK" || !predictions) {
             setResults([]);
@@ -76,7 +76,7 @@ export function AddressSearch({ onSelect, className }: AddressSearchProps) {
             return;
           }
           setResults(
-            predictions.map((prediction) => ({
+            predictions.map((prediction: Prediction) => ({
               placeId: prediction.place_id,
               description: prediction.description,
             })),
@@ -109,7 +109,7 @@ export function AddressSearch({ onSelect, className }: AddressSearchProps) {
         fields: ["geometry", "formatted_address"],
         sessionToken: sessionRef.current ?? undefined,
       },
-      (place, status) => {
+      (place: PlaceDetails | null, status: string) => {
         sessionRef.current = new placesLib.AutocompleteSessionToken();
         const location = place?.geometry?.location;
         if (status !== "OK" || !location) return;
