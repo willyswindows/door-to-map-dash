@@ -10,11 +10,17 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tour, type TourStep } from "@/components/Tour";
 import { useTour } from "@/hooks/use-tour";
-import { Filter, LogOut, X, Loader2 } from "lucide-react";
+import { Filter, LogOut, X, Loader2, Pencil, Check, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { reverseGeocode } from "@/lib/geocode";
 import { loadGoogleMapsKey } from "@/lib/maps-key";
+import { useZones } from "@/hooks/use-zones";
+import { ZonesLayer } from "@/components/ZonesLayer";
+import { ZoneDrawer } from "@/components/ZoneDrawer";
+import { ZoneFormSheet } from "@/components/ZoneFormSheet";
+import { ZoneDetailsSheet } from "@/components/ZoneDetailsSheet";
+import { ZONE_COLORS, isZoneActiveToday, type LatLng, type ZoneWithAssignees } from "@/lib/zones";
 
 export interface PinWithProfile extends PinRecord {
   profiles?: { full_name: string | null; email: string } | null;
