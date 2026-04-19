@@ -636,6 +636,13 @@ export function MapView() {
           setZoneFormOpen(true);
         }}
       />
+
+      <Tour
+        steps={tourSteps}
+        open={tour.open}
+        onClose={tour.close}
+        onFinish={tour.finish}
+      />
     </div>
   );
 }
