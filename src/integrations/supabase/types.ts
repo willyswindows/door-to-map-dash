@@ -104,6 +104,77 @@ export type Database = {
         }
         Relationships: []
       }
+      zone_assignees: {
+        Row: {
+          created_at: string
+          id: string
+          user_id: string
+          zone_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          user_id: string
+          zone_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          user_id?: string
+          zone_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "zone_assignees_zone_id_fkey"
+            columns: ["zone_id"]
+            isOneToOne: false
+            referencedRelation: "zones"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      zones: {
+        Row: {
+          activity: string
+          color: string
+          created_at: string
+          created_by: string
+          ends_on: string
+          id: string
+          name: string
+          note: string | null
+          polygon: Json
+          starts_on: string
+          updated_at: string
+        }
+        Insert: {
+          activity?: string
+          color?: string
+          created_at?: string
+          created_by: string
+          ends_on: string
+          id?: string
+          name: string
+          note?: string | null
+          polygon: Json
+          starts_on: string
+          updated_at?: string
+        }
+        Update: {
+          activity?: string
+          color?: string
+          created_at?: string
+          created_by?: string
+          ends_on?: string
+          id?: string
+          name?: string
+          note?: string | null
+          polygon?: Json
+          starts_on?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
