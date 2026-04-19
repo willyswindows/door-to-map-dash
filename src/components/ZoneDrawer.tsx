@@ -1,0 +1,122 @@
+import { useEffect, useRef } from "react";
+import { useMap, useMapsLibrary } from "@vis.gl/react-google-maps";
+import type { LatLng } from "@/lib/zones";
+
+interface ZoneDrawerProps {
+  active: boolean;
+  points: LatLng[];
+  color: string;
+}
+
+/**
+ * Visual layer that mirrors the in-progress polygon while admin is drawing.
+ * - Connects current points with a dashed line
+ * - Fills closed shape with a translucent overlay once 3+ points exist
+ * - Drops a small dot at each tapped corner
+ */
+export function ZoneDrawer({ active, points, color }: ZoneDrawerProps) {
+  const map = useMap();
+  const mapsLib = useMapsLibrary("maps");
+  const polylineRef = useRef<google.maps.Polyline | null>(null);
+  const polygonRef = useRef<google.maps.Polygon | null>(null);
+  const markersRef = useRef<google.maps.Marker[]>([]);
+
+  // Cleanup helper
+  const clearAll = () => {
+    polylineRef.current?.setMap(null);
+    polylineRef.current = null;
+    polygonRef.current?.setMap(null);
+    polygonRef.current = null;
+    for (const m of markersRef.current) m.setMap(null);
+    markersRef.current = [];
+  };
+
+  useEffect(() => {
+    if (!map || !mapsLib) return;
+    if (!active) {
+      clearAll();
+      return;
+    }
+
+    const path = points.map(([lat, lng]) => ({ lat, lng }));
+
+    // Polyline — connect points (open)
+    if (!polylineRef.current) {
+      polylineRef.current = new mapsLib.Polyline({
+        map,
+        path,
+        strokeColor: color,
+        strokeOpacity: 0,
+        strokeWeight: 0,
+        icons: [
+          {
+            icon: { path: "M 0,-1 0,1", strokeOpacity: 1, scale: 3 },
+            offset: "0",
+            repeat: "12px",
+          },
+        ],
+        clickable: false,
+      });
+    } else {
+      polylineRef.current.setOptions({ path, strokeColor: color });
+    }
+
+    // Polygon fill preview (only when 3+ points)
+    if (path.length >= 3) {
+      if (!polygonRef.current) {
+        polygonRef.current = new mapsLib.Polygon({
+          map,
+          paths: path,
+          strokeColor: color,
+          strokeOpacity: 0,
+          fillColor: color,
+          fillOpacity: 0.18,
+          clickable: false,
+        });
+      } else {
+        polygonRef.current.setOptions({ paths: path, strokeColor: color, fillColor: color });
+      }
+    } else if (polygonRef.current) {
+      polygonRef.current.setMap(null);
+      polygonRef.current = null;
+    }
+
+    // Corner markers
+    // Reuse existing markers when possible
+    while (markersRef.current.length > points.length) {
+      const m = markersRef.current.pop();
+      m?.setMap(null);
+    }
+    for (let i = 0; i < points.length; i++) {
+      const [lat, lng] = points[i];
+      const existing = markersRef.current[i];
+      const icon: google.maps.Symbol = {
+        path: google.maps.SymbolPath.CIRCLE,
+        scale: 6,
+        fillColor: color,
+        fillOpacity: 1,
+        strokeColor: "#ffffff",
+        strokeWeight: 2,
+      };
+      if (existing) {
+        existing.setPosition({ lat, lng });
+        existing.setIcon(icon);
+      } else {
+        const marker = new mapsLib.Marker({
+          map,
+          position: { lat, lng },
+          icon,
+          clickable: false,
+          zIndex: 999,
+        });
+        markersRef.current.push(marker);
+      }
+    }
+  }, [map, mapsLib, active, points, color]);
+
+  useEffect(() => {
+    return () => clearAll();
+  }, []);
+
+  return null;
+}
