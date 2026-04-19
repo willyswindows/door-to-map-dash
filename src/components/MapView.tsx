@@ -390,8 +390,6 @@ export function MapView() {
               />
             </div>
 
-            <Button
-              variant="secondary"
             {isAdmin && (
               <Button
                 variant="secondary"
