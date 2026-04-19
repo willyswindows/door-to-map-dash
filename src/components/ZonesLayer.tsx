@@ -39,7 +39,7 @@ export function ZonesLayer({ zones, onZoneClick }: ZonesLayerProps) {
         strokeWeight: active ? 3 : 2,
         fillColor: z.color,
         fillOpacity: active ? 0.22 : 0.12,
-        clickable: true,
+        clickable: false,
         zIndex: active ? 50 : 10,
       };
 
@@ -47,7 +47,6 @@ export function ZonesLayer({ zones, onZoneClick }: ZonesLayerProps) {
       if (!poly) {
         poly = new mapsLib.Polygon(opts);
         poly.setMap(map);
-        poly.addListener("click", () => onZoneClick?.(z.id));
         existing.set(z.id, poly);
       } else {
         poly.setOptions(opts);
