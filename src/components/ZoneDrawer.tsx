@@ -19,7 +19,7 @@ export function ZoneDrawer({ active, points, color }: ZoneDrawerProps) {
   const mapsLib = useMapsLibrary("maps");
   const polylineRef = useRef<google.maps.Polyline | null>(null);
   const polygonRef = useRef<google.maps.Polygon | null>(null);
-  const markersRef = useRef<google.maps.Marker[]>([]);
+  const markersRef = useRef<google.maps.Circle[]>([]);
 
   // Cleanup helper
   const clearAll = () => {
@@ -81,35 +81,32 @@ export function ZoneDrawer({ active, points, color }: ZoneDrawerProps) {
       polygonRef.current = null;
     }
 
-    // Corner markers
-    // Reuse existing markers when possible
+    // Corner dots — using Circle (radius scales with zoom; small enough to feel like a dot)
     while (markersRef.current.length > points.length) {
       const m = markersRef.current.pop();
       m?.setMap(null);
     }
+    // Compute a small radius (~3px) using current zoom; fall back to 2 meters
+    const zoom = map.getZoom() ?? 18;
+    const radius = Math.max(0.5, 60 / Math.pow(2, zoom - 14));
     for (let i = 0; i < points.length; i++) {
       const [lat, lng] = points[i];
       const existing = markersRef.current[i];
-      const icon: google.maps.Symbol = {
-        path: google.maps.SymbolPath.CIRCLE,
-        scale: 6,
+      const opts: google.maps.CircleOptions = {
+        center: { lat, lng },
+        radius,
         fillColor: color,
         fillOpacity: 1,
         strokeColor: "#ffffff",
         strokeWeight: 2,
+        clickable: false,
+        zIndex: 999,
       };
       if (existing) {
-        existing.setPosition({ lat, lng });
-        existing.setIcon(icon);
+        existing.setOptions(opts);
       } else {
-        const marker = new mapsLib.Marker({
-          map,
-          position: { lat, lng },
-          icon,
-          clickable: false,
-          zIndex: 999,
-        });
-        markersRef.current.push(marker);
+        const c = new mapsLib.Circle({ map, ...opts });
+        markersRef.current.push(c);
       }
     }
   }, [map, mapsLib, active, points, color]);
