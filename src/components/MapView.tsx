@@ -248,6 +248,11 @@ export function MapView() {
   );
 
   const handleMapClick = async (lat: number, lng: number) => {
+    // While drawing a zone, taps add corners instead of dropping pins.
+    if (drawing) {
+      setDrawPoints((prev) => [...prev, [lat, lng]]);
+      return;
+    }
     setSelected(null);
     if (armedType && user) {
       // Fast quick-drop: insert immediately, no sheet
