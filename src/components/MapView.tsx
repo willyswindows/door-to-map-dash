@@ -539,11 +539,102 @@ export function MapView() {
         }}
       />
 
-      <Tour
-        steps={tourSteps}
-        open={tour.open}
-        onClose={tour.close}
-        onFinish={tour.finish}
+      {/* Drawing toolbar — admin only, while drawing a zone */}
+      {drawing && (
+        <div className="fixed top-3 left-1/2 -translate-x-1/2 z-[500] flex items-center gap-2 bg-card/95 backdrop-blur border border-border shadow-lg rounded-full px-2 py-1.5">
+          <span className="text-xs font-medium px-2">
+            {drawPoints.length === 0
+              ? "Tap map to start"
+              : `${drawPoints.length} corner${drawPoints.length === 1 ? "" : "s"}`}
+          </span>
+          <div className="flex gap-1">
+            {ZONE_COLORS.slice(0, 4).map((c) => (
+              <button
+                key={c.value}
+                type="button"
+                onClick={() => setDrawColor(c.value)}
+                className={cn(
+                  "h-6 w-6 rounded-full border-2 transition-all",
+                  drawColor === c.value ? "border-foreground scale-110" : "border-transparent",
+                )}
+                style={{ background: c.value }}
+                aria-label={c.name}
+              />
+            ))}
+          </div>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-8 px-2"
+            disabled={drawPoints.length === 0}
+            onClick={() => setDrawPoints((p) => p.slice(0, -1))}
+            aria-label="Undo last corner"
+          >
+            <Undo2 className="h-4 w-4" />
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-8 px-2"
+            onClick={() => {
+              setDrawing(false);
+              setDrawPoints([]);
+            }}
+          >
+            Cancel
+          </Button>
+          <Button
+            size="sm"
+            className="h-8 gap-1"
+            disabled={drawPoints.length < 3}
+            onClick={() => {
+              setPendingPolygon(drawPoints);
+              setDrawing(false);
+              setZoneFormOpen(true);
+            }}
+          >
+            <Check className="h-4 w-4" />
+            Finish
+          </Button>
+        </div>
+      )}
+
+      {/* Today's zone banner — non-admins only, when assigned to an active zone */}
+      {!isAdmin && !drawing && activeTodayZones.length > 0 && (
+        <div className="fixed top-[60px] left-1/2 -translate-x-1/2 z-[400] max-w-[calc(100vw-1.5rem)]">
+          <button
+            type="button"
+            onClick={() => setSelectedZone(activeTodayZones[0])}
+            className="flex items-center gap-2 px-3 py-1.5 rounded-full shadow-lg text-xs font-semibold text-white animate-zone-pulse"
+            style={{ background: activeTodayZones[0].color }}
+          >
+            <span>📍 You're on the {activeTodayZones[0].name} zone today</span>
+          </button>
+        </div>
+      )}
+
+      <ZoneFormSheet
+        open={zoneFormOpen}
+        onClose={() => {
+          setZoneFormOpen(false);
+          setPendingPolygon(null);
+          setEditingZone(null);
+        }}
+        newPolygon={pendingPolygon}
+        existing={editingZone}
+      />
+
+      <ZoneDetailsSheet
+        zone={selectedZone}
+        open={!!selectedZone}
+        onClose={() => setSelectedZone(null)}
+        canEdit={isAdmin}
+        onEdit={(z) => {
+          setSelectedZone(null);
+          setEditingZone(z);
+          setPendingPolygon(null);
+          setZoneFormOpen(true);
+        }}
       />
     </div>
   );
