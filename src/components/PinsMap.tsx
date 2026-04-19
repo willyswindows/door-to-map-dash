@@ -31,6 +31,8 @@ interface PinsMapProps {
   onPinDragEnd?: (pinId: string, lat: number, lng: number) => void;
   onLocateMe?: () => void;
   locating?: boolean;
+  /** Extra map-aware children rendered inside <Map> (e.g. zones layer). */
+  children?: React.ReactNode;
 }
 
 const MAP_ID = "DEMO_MAP_ID";
@@ -47,6 +49,7 @@ export function PinsMap({
   onPinDragEnd,
   onLocateMe,
   locating,
+  children,
 }: PinsMapProps) {
   const [mapType, setMapType] = useState<"hybrid" | "roadmap">("hybrid");
   const markerLib = useMapsLibrary("marker");
@@ -88,6 +91,7 @@ export function PinsMap({
                 />
               ))
           : null}
+        {children}
       </Map>
 
       <div className="absolute right-3 top-3 z-[400] flex flex-col gap-2">
