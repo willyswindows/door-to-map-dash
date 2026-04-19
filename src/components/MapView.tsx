@@ -392,6 +392,29 @@ export function MapView() {
 
             <Button
               variant="secondary"
+            {isAdmin && (
+              <Button
+                variant="secondary"
+                size="icon"
+                className="h-11 w-11 shadow-lg shrink-0"
+                onClick={() => {
+                  setDrawing(true);
+                  setDrawPoints([]);
+                  setArmedType(null);
+                  toast.message("Tap the map to add corners", {
+                    description: "Add at least 3 points, then tap Finish.",
+                  });
+                }}
+                aria-label="Draw zone"
+                title="Draw a zone"
+                data-tour="draw-zone"
+              >
+                <Pencil className="h-4 w-4" />
+              </Button>
+            )}
+
+            <Button
+              variant="secondary"
               size="icon"
               className="h-11 w-11 shadow-lg shrink-0"
               onClick={() => signOut()}
@@ -419,7 +442,20 @@ export function MapView() {
               onLocateMe={recenterOnMe}
               locating={locating}
               userAccuracy={userAccuracy}
-            />
+            >
+              <ZonesLayer
+                zones={zones}
+                onZoneClick={(id) => {
+                  const z = zones.find((zone) => zone.id === id);
+                  if (z) {
+                    setDraft(null);
+                    setSelected(null);
+                    setSelectedZone(z);
+                  }
+                }}
+              />
+              <ZoneDrawer active={drawing} points={drawPoints} color={drawColor} />
+            </PinsMap>
           ) : (
             <div className="flex h-full w-full items-center justify-center bg-muted text-sm text-muted-foreground">
               Loading map…
