@@ -51,6 +51,18 @@ export function MapView() {
 
   const tour = useTour("main-v1");
 
+  // ---- Zones state ----
+  const { zones } = useZones();
+  const [drawing, setDrawing] = useState(false);
+  const [drawPoints, setDrawPoints] = useState<LatLng[]>([]);
+  const [drawColor, setDrawColor] = useState<string>(ZONE_COLORS[0].value);
+  const [zoneFormOpen, setZoneFormOpen] = useState(false);
+  const [pendingPolygon, setPendingPolygon] = useState<LatLng[] | null>(null);
+  const [editingZone, setEditingZone] = useState<ZoneWithAssignees | null>(null);
+  const [selectedZone, setSelectedZone] = useState<ZoneWithAssignees | null>(null);
+
+  const activeTodayZones = useMemo(() => zones.filter(isZoneActiveToday), [zones]);
+
   // Allow other parts of the app (e.g. Profile) to replay the tutorial.
   useEffect(() => {
     const handler = () => {
