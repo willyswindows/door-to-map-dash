@@ -49,7 +49,7 @@ export function MapView() {
   const [googleMapsKey, setGoogleMapsKey] = useState<string | null>(null);
   const [googleMapsError, setGoogleMapsError] = useState<string | null>(null);
 
-  const tour = useTour("main-v1");
+  const tour = useTour(isAdmin ? "main-v2-admin" : "main-v2");
 
   // ---- Zones state ----
   const { zones } = useZones();
@@ -97,6 +97,22 @@ export function MapView() {
       body: "Search any address to fly the map there — handy for prospecting a specific street.",
       placement: "bottom",
     },
+    ...(isAdmin
+      ? [
+          {
+            selector: '[data-tour="draw-zone"]',
+            title: "Draw a zone",
+            body: "Tap here to draw a territory on the map. Add corners by tapping, then assign reps and a date range — perfect for 'Dave on the red zone tomorrow.'",
+            placement: "bottom" as const,
+          },
+          {
+            selector: '[data-tour="nav-zones"]',
+            title: "Manage zones",
+            body: "View, edit, and schedule all your zones from here.",
+            placement: "top" as const,
+          },
+        ]
+      : []),
     {
       selector: '[data-tour="nav-activity"]',
       title: "Activity feed",
