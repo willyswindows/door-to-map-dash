@@ -10,11 +10,17 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tour, type TourStep } from "@/components/Tour";
 import { useTour } from "@/hooks/use-tour";
-import { Filter, LogOut, X, Loader2 } from "lucide-react";
+import { Filter, LogOut, X, Loader2, Pencil, Check, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { reverseGeocode } from "@/lib/geocode";
 import { loadGoogleMapsKey } from "@/lib/maps-key";
+import { useZones } from "@/hooks/use-zones";
+import { ZonesLayer } from "@/components/ZonesLayer";
+import { ZoneDrawer } from "@/components/ZoneDrawer";
+import { ZoneFormSheet } from "@/components/ZoneFormSheet";
+import { ZoneDetailsSheet } from "@/components/ZoneDetailsSheet";
+import { ZONE_COLORS, isZoneActiveToday, type LatLng, type ZoneWithAssignees } from "@/lib/zones";
 
 export interface PinWithProfile extends PinRecord {
   profiles?: { full_name: string | null; email: string } | null;
@@ -44,6 +50,18 @@ export function MapView() {
   const [googleMapsError, setGoogleMapsError] = useState<string | null>(null);
 
   const tour = useTour("main-v1");
+
+  // ---- Zones state ----
+  const { zones } = useZones();
+  const [drawing, setDrawing] = useState(false);
+  const [drawPoints, setDrawPoints] = useState<LatLng[]>([]);
+  const [drawColor, setDrawColor] = useState<string>(ZONE_COLORS[0].value);
+  const [zoneFormOpen, setZoneFormOpen] = useState(false);
+  const [pendingPolygon, setPendingPolygon] = useState<LatLng[] | null>(null);
+  const [editingZone, setEditingZone] = useState<ZoneWithAssignees | null>(null);
+  const [selectedZone, setSelectedZone] = useState<ZoneWithAssignees | null>(null);
+
+  const activeTodayZones = useMemo(() => zones.filter(isZoneActiveToday), [zones]);
 
   // Allow other parts of the app (e.g. Profile) to replay the tutorial.
   useEffect(() => {
@@ -230,6 +248,11 @@ export function MapView() {
   );
 
   const handleMapClick = async (lat: number, lng: number) => {
+    // While drawing a zone, taps add corners instead of dropping pins.
+    if (drawing) {
+      setDrawPoints((prev) => [...prev, [lat, lng]]);
+      return;
+    }
     setSelected(null);
     if (armedType && user) {
       // Fast quick-drop: insert immediately, no sheet
@@ -367,6 +390,27 @@ export function MapView() {
               />
             </div>
 
+            {isAdmin && (
+              <Button
+                variant="secondary"
+                size="icon"
+                className="h-11 w-11 shadow-lg shrink-0"
+                onClick={() => {
+                  setDrawing(true);
+                  setDrawPoints([]);
+                  setArmedType(null);
+                  toast.message("Tap the map to add corners", {
+                    description: "Add at least 3 points, then tap Finish.",
+                  });
+                }}
+                aria-label="Draw zone"
+                title="Draw a zone"
+                data-tour="draw-zone"
+              >
+                <Pencil className="h-4 w-4" />
+              </Button>
+            )}
+
             <Button
               variant="secondary"
               size="icon"
@@ -396,7 +440,20 @@ export function MapView() {
               onLocateMe={recenterOnMe}
               locating={locating}
               userAccuracy={userAccuracy}
-            />
+            >
+              <ZonesLayer
+                zones={zones}
+                onZoneClick={(id) => {
+                  const z = zones.find((zone) => zone.id === id);
+                  if (z) {
+                    setDraft(null);
+                    setSelected(null);
+                    setSelectedZone(z);
+                  }
+                }}
+              />
+              <ZoneDrawer active={drawing} points={drawPoints} color={drawColor} />
+            </PinsMap>
           ) : (
             <div className="flex h-full w-full items-center justify-center bg-muted text-sm text-muted-foreground">
               Loading map…
@@ -479,6 +536,104 @@ export function MapView() {
         }}
         onSaved={() => {
           // realtime will refresh
+        }}
+      />
+
+      {/* Drawing toolbar — admin only, while drawing a zone */}
+      {drawing && (
+        <div className="fixed top-3 left-1/2 -translate-x-1/2 z-[500] flex items-center gap-2 bg-card/95 backdrop-blur border border-border shadow-lg rounded-full px-2 py-1.5">
+          <span className="text-xs font-medium px-2">
+            {drawPoints.length === 0
+              ? "Tap map to start"
+              : `${drawPoints.length} corner${drawPoints.length === 1 ? "" : "s"}`}
+          </span>
+          <div className="flex gap-1">
+            {ZONE_COLORS.slice(0, 4).map((c) => (
+              <button
+                key={c.value}
+                type="button"
+                onClick={() => setDrawColor(c.value)}
+                className={cn(
+                  "h-6 w-6 rounded-full border-2 transition-all",
+                  drawColor === c.value ? "border-foreground scale-110" : "border-transparent",
+                )}
+                style={{ background: c.value }}
+                aria-label={c.name}
+              />
+            ))}
+          </div>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-8 px-2"
+            disabled={drawPoints.length === 0}
+            onClick={() => setDrawPoints((p) => p.slice(0, -1))}
+            aria-label="Undo last corner"
+          >
+            <Undo2 className="h-4 w-4" />
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-8 px-2"
+            onClick={() => {
+              setDrawing(false);
+              setDrawPoints([]);
+            }}
+          >
+            Cancel
+          </Button>
+          <Button
+            size="sm"
+            className="h-8 gap-1"
+            disabled={drawPoints.length < 3}
+            onClick={() => {
+              setPendingPolygon(drawPoints);
+              setDrawing(false);
+              setZoneFormOpen(true);
+            }}
+          >
+            <Check className="h-4 w-4" />
+            Finish
+          </Button>
+        </div>
+      )}
+
+      {/* Today's zone banner — non-admins only, when assigned to an active zone */}
+      {!isAdmin && !drawing && activeTodayZones.length > 0 && (
+        <div className="fixed top-[60px] left-1/2 -translate-x-1/2 z-[400] max-w-[calc(100vw-1.5rem)]">
+          <button
+            type="button"
+            onClick={() => setSelectedZone(activeTodayZones[0])}
+            className="flex items-center gap-2 px-3 py-1.5 rounded-full shadow-lg text-xs font-semibold text-white animate-zone-pulse"
+            style={{ background: activeTodayZones[0].color }}
+          >
+            <span>📍 You're on the {activeTodayZones[0].name} zone today</span>
+          </button>
+        </div>
+      )}
+
+      <ZoneFormSheet
+        open={zoneFormOpen}
+        onClose={() => {
+          setZoneFormOpen(false);
+          setPendingPolygon(null);
+          setEditingZone(null);
+        }}
+        newPolygon={pendingPolygon}
+        existing={editingZone}
+      />
+
+      <ZoneDetailsSheet
+        zone={selectedZone}
+        open={!!selectedZone}
+        onClose={() => setSelectedZone(null)}
+        canEdit={isAdmin}
+        onEdit={(z) => {
+          setSelectedZone(null);
+          setEditingZone(z);
+          setPendingPolygon(null);
+          setZoneFormOpen(true);
         }}
       />
 

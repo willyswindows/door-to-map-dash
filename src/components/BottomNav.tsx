@@ -1,10 +1,10 @@
 import { Link, useLocation } from "@tanstack/react-router";
-import { Map, ListOrdered, Calendar, User, Users } from "lucide-react";
+import { Map, ListOrdered, Calendar, User, Users, MapPin } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
 
 type Tab = {
-  to: "/" | "/activity" | "/comebacks" | "/profile" | "/team";
+  to: "/" | "/activity" | "/comebacks" | "/profile" | "/team" | "/zones";
   label: string;
   icon: typeof Map;
   exact?: boolean;
@@ -22,7 +22,11 @@ export function BottomNav() {
   const location = useLocation();
 
   const tabs: Tab[] = isAdmin
-    ? [...baseTabs, { to: "/team", label: "Team", icon: Users }]
+    ? [
+        ...baseTabs,
+        { to: "/zones", label: "Zones", icon: MapPin },
+        { to: "/team", label: "Team", icon: Users },
+      ]
     : baseTabs;
 
   return (
