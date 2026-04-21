@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { LogOut, User as UserIcon, Plug, Briefcase, Sheet, Sparkles } from "lucide-react";
+import { LogOut, User as UserIcon, Plug, Briefcase, Sheet, Sparkles, Clock } from "lucide-react";
+import { Timesheet } from "@/components/Timesheet";
 import { toast } from "sonner";
 
 type Integration = {
@@ -101,6 +102,23 @@ function ProfilePage() {
           {saving ? "Saving..." : "Save changes"}
         </Button>
       </div>
+
+      {/* My timesheet */}
+      {user && (
+        <section className="mt-6">
+          <div className="flex items-center gap-2 mb-3 px-1">
+            <Clock className="h-4 w-4 text-muted-foreground" />
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+              My hours
+            </h2>
+          </div>
+          <Timesheet
+            userId={user.id}
+            repName={profile?.full_name || profile?.email || "Me"}
+            canExport
+          />
+        </section>
+      )}
 
       {/* Integrations — skeleton/placeholder UI */}
       <section className="mt-6">
