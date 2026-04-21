@@ -9,6 +9,7 @@ import { AddressSearch } from "@/components/AddressSearch";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tour, type TourStep } from "@/components/Tour";
+import { ClockButton } from "@/components/ClockButton";
 import { useTour } from "@/hooks/use-tour";
 import { Filter, LogOut, X, Loader2, Pencil, Check, Undo2 } from "lucide-react";
 import { toast } from "sonner";
