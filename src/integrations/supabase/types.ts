@@ -14,6 +14,41 @@ export type Database = {
   }
   public: {
     Tables: {
+      location_pings: {
+        Row: {
+          id: string
+          latitude: number
+          longitude: number
+          recorded_at: string
+          shift_id: string
+          user_id: string
+        }
+        Insert: {
+          id?: string
+          latitude: number
+          longitude: number
+          recorded_at?: string
+          shift_id: string
+          user_id: string
+        }
+        Update: {
+          id?: string
+          latitude?: number
+          longitude?: number
+          recorded_at?: string
+          shift_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "location_pings_shift_id_fkey"
+            columns: ["shift_id"]
+            isOneToOne: false
+            referencedRelation: "shifts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       pins: {
         Row: {
           address: string | null
@@ -80,6 +115,48 @@ export type Database = {
           id?: string
           is_active?: boolean
           updated_at?: string
+        }
+        Relationships: []
+      }
+      shifts: {
+        Row: {
+          clock_in_lat: number | null
+          clock_in_lng: number | null
+          clock_in_time: string
+          clock_out_lat: number | null
+          clock_out_lng: number | null
+          clock_out_time: string | null
+          created_at: string
+          id: string
+          total_minutes: number | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          clock_in_lat?: number | null
+          clock_in_lng?: number | null
+          clock_in_time?: string
+          clock_out_lat?: number | null
+          clock_out_lng?: number | null
+          clock_out_time?: string | null
+          created_at?: string
+          id?: string
+          total_minutes?: number | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          clock_in_lat?: number | null
+          clock_in_lng?: number | null
+          clock_in_time?: string
+          clock_out_lat?: number | null
+          clock_out_lng?: number | null
+          clock_out_time?: string | null
+          created_at?: string
+          id?: string
+          total_minutes?: number | null
+          updated_at?: string
+          user_id?: string
         }
         Relationships: []
       }
