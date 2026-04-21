@@ -9,6 +9,7 @@ import { AddressSearch } from "@/components/AddressSearch";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tour, type TourStep } from "@/components/Tour";
+import { ClockButton } from "@/components/ClockButton";
 import { useTour } from "@/hooks/use-tour";
 import { Filter, LogOut, X, Loader2, Pencil, Check, Undo2 } from "lucide-react";
 import { toast } from "sonner";
@@ -49,7 +50,7 @@ export function MapView() {
   const [googleMapsKey, setGoogleMapsKey] = useState<string | null>(null);
   const [googleMapsError, setGoogleMapsError] = useState<string | null>(null);
 
-  const tour = useTour(isAdmin ? "main-v2-admin" : "main-v2");
+  const tour = useTour(isAdmin ? "main-v3-admin" : "main-v3");
 
   // ---- Zones state ----
   const { zones } = useZones();
@@ -78,6 +79,12 @@ export function MapView() {
       title: "Welcome to Field Sales 👋",
       body: "Quick tour of the map so you can start dropping pins like a pro. Takes 30 seconds.",
       placement: "center",
+    },
+    {
+      selector: '[data-tour="clock-button"]',
+      title: "Clock in for your shift",
+      body: "Tap here to start your shift. We'll log your hours and your live location so your manager knows you're in the field.",
+      placement: "bottom",
     },
     {
       selector: '[data-tour="quick-drop"]',
@@ -436,6 +443,11 @@ export function MapView() {
             >
               <LogOut className="h-4 w-4" />
             </Button>
+          </div>
+
+          {/* Clock in/out — top-right, prominent */}
+          <div className="absolute top-3 right-3 z-[1000]" data-tour="clock-button">
+            <ClockButton />
           </div>
 
           {mounted ? (
