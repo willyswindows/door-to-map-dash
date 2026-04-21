@@ -133,12 +133,14 @@ export function useShift() {
     }
     setActiveShift(data);
     // Record an immediate ping so admins see the rep's start location right away
-    void supabase.from("location_pings").insert({
-      shift_id: data.id,
-      user_id: user.id,
-      latitude: lat!,
-      longitude: lng!,
-    });
+    if (lat != null && lng != null) {
+      void supabase.from("location_pings").insert({
+        shift_id: data.id,
+        user_id: user.id,
+        latitude: lat,
+        longitude: lng,
+      });
+    }
     toast.success("Clocked in. Have a great shift! 🚀");
   }, [user, busy]);
 
