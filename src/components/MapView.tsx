@@ -50,7 +50,7 @@ export function MapView() {
   const [googleMapsKey, setGoogleMapsKey] = useState<string | null>(null);
   const [googleMapsError, setGoogleMapsError] = useState<string | null>(null);
 
-  const tour = useTour(isAdmin ? "main-v2-admin" : "main-v2");
+  const tour = useTour(isAdmin ? "main-v3-admin" : "main-v3");
 
   // ---- Zones state ----
   const { zones } = useZones();
@@ -79,6 +79,12 @@ export function MapView() {
       title: "Welcome to Field Sales 👋",
       body: "Quick tour of the map so you can start dropping pins like a pro. Takes 30 seconds.",
       placement: "center",
+    },
+    {
+      selector: '[data-tour="clock-button"]',
+      title: "Clock in for your shift",
+      body: "Tap here to start your shift. We'll log your hours and your live location so your manager knows you're in the field.",
+      placement: "bottom",
     },
     {
       selector: '[data-tour="quick-drop"]',
