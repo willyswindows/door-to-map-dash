@@ -439,6 +439,11 @@ export function MapView() {
             </Button>
           </div>
 
+          {/* Clock in/out — top-right, prominent */}
+          <div className="absolute top-3 right-3 z-[1000]" data-tour="clock-button">
+            <ClockButton />
+          </div>
+
           {mounted ? (
             <PinsMap
               center={center}
