@@ -109,12 +109,13 @@ export function useShift() {
       const pos = await getCurrentPosition();
       lat = pos.coords.latitude;
       lng = pos.coords.longitude;
-    } catch {
-      toast.error("Couldn't get your location", {
-        description: "Enable location access and try again.",
+    } catch (e) {
+      // Don't block clock-in on missing GPS — just warn and continue.
+      console.warn("clock-in geolocation failed", e);
+      toast.warning("Clocked in without location", {
+        description:
+          "We couldn't read your GPS. Enable location access so admins can see where you are.",
       });
-      setBusy(false);
-      return;
     }
     const { data, error } = await supabase
       .from("shifts")
@@ -132,12 +133,14 @@ export function useShift() {
     }
     setActiveShift(data);
     // Record an immediate ping so admins see the rep's start location right away
-    void supabase.from("location_pings").insert({
-      shift_id: data.id,
-      user_id: user.id,
-      latitude: lat!,
-      longitude: lng!,
-    });
+    if (lat != null && lng != null) {
+      void supabase.from("location_pings").insert({
+        shift_id: data.id,
+        user_id: user.id,
+        latitude: lat,
+        longitude: lng,
+      });
+    }
     toast.success("Clocked in. Have a great shift! 🚀");
   }, [user, busy]);
 
