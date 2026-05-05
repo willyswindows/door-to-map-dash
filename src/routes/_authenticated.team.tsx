@@ -162,7 +162,7 @@ function TeamPage() {
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <p className="font-semibold truncate">{m.full_name || m.email}</p>
-                      {m.active_shift_started && <LiveIndicator label="Clocked in" />}
+                      </p>
                       {isAdminMember && (
                         <Badge variant="default" className="text-[10px]">Admin</Badge>
                       )}
