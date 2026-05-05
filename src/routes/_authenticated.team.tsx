@@ -40,8 +40,8 @@ function TeamPage() {
   useEffect(() => {
     if (!isAdmin) return;
     loadMembers();
-    // Refresh live state every 30s
-    const id = setInterval(() => loadMembers(), 30_000);
+    // Refresh live state every 2 minutes (reps ping every 5 min anyway)
+    const id = setInterval(() => loadMembers(), 120_000);
     return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAdmin]);

@@ -53,23 +53,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   useEffect(() => {
-    // Set up listener BEFORE getting initial session
+    let loadedForUserId: string | null = null;
+
+    const maybeLoad = (userId: string | undefined) => {
+      if (!userId) {
+        loadedForUserId = null;
+        setProfile(null);
+        setRoles([]);
+        return;
+      }
+      if (loadedForUserId === userId) return;
+      loadedForUserId = userId;
+      setTimeout(() => loadUserData(userId), 0);
+    };
+
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, newSession) => {
       setSession(newSession);
       setUser(newSession?.user ?? null);
-      if (newSession?.user) {
-        // Defer to avoid deadlock
-        setTimeout(() => loadUserData(newSession.user.id), 0);
-      } else {
-        setProfile(null);
-        setRoles([]);
-      }
+      maybeLoad(newSession?.user?.id);
     });
 
     supabase.auth.getSession().then(({ data: { session: initialSession } }) => {
       setSession(initialSession);
       setUser(initialSession?.user ?? null);
       if (initialSession?.user) {
+        loadedForUserId = initialSession.user.id;
         loadUserData(initialSession.user.id).finally(() => setLoading(false));
       } else {
         setLoading(false);
