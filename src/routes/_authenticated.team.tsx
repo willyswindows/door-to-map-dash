@@ -4,7 +4,7 @@ import { useAuth, ROLE_LABELS, ASSIGNABLE_ROLES, type AppRole } from "@/contexts
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { LiveIndicator } from "@/components/ClockButton";
+
 import { Users, ShieldCheck, Shield, Clock } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
