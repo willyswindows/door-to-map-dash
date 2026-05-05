@@ -4,7 +4,7 @@ import { useAuth, ROLE_LABELS, ASSIGNABLE_ROLES, type AppRole } from "@/contexts
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { LiveIndicator } from "@/components/ClockButton";
+
 import { Users, ShieldCheck, Shield, Clock } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
@@ -28,8 +28,6 @@ interface TeamMember {
   created_at: string;
   roles: string[];
   pin_count: number;
-  active_shift_started: string | null;
-  last_ping: { lat: number; lng: number; recorded_at: string } | null;
 }
 
 function TeamPage() {
@@ -40,27 +38,15 @@ function TeamPage() {
   useEffect(() => {
     if (!isAdmin) return;
     loadMembers();
-    // Refresh live state every 2 minutes (reps ping every 5 min anyway)
-    const id = setInterval(() => loadMembers(), 120_000);
-    return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAdmin]);
 
   const loadMembers = async () => {
     setLoading(true);
-    const [profilesRes, rolesRes, pinsRes, shiftsRes, pingsRes] = await Promise.all([
+    const [profilesRes, rolesRes, pinsRes] = await Promise.all([
       supabase.from("profiles").select("*").order("created_at", { ascending: true }),
       supabase.from("user_roles").select("user_id, role"),
       supabase.from("pins").select("user_id"),
-      supabase
-        .from("shifts")
-        .select("user_id, clock_in_time")
-        .is("clock_out_time", null),
-      supabase
-        .from("location_pings")
-        .select("user_id, latitude, longitude, recorded_at")
-        .order("recorded_at", { ascending: false })
-        .limit(500),
     ]);
     if (profilesRes.error) {
       toast.error("Failed to load team");
@@ -77,23 +63,6 @@ function TeamPage() {
     for (const p of pinsRes.data ?? []) {
       pinCounts.set(p.user_id, (pinCounts.get(p.user_id) ?? 0) + 1);
     }
-    const activeByUser = new Map<string, string>();
-    for (const s of shiftsRes.data ?? []) {
-      activeByUser.set(s.user_id, s.clock_in_time);
-    }
-    const lastPingByUser = new Map<
-      string,
-      { lat: number; lng: number; recorded_at: string }
-    >();
-    for (const p of pingsRes.data ?? []) {
-      if (!lastPingByUser.has(p.user_id)) {
-        lastPingByUser.set(p.user_id, {
-          lat: p.latitude,
-          lng: p.longitude,
-          recorded_at: p.recorded_at,
-        });
-      }
-    }
     setMembers(
       (profilesRes.data ?? []).map((p) => ({
         id: p.id,
@@ -103,8 +72,6 @@ function TeamPage() {
         created_at: p.created_at,
         roles: rolesByUser.get(p.id) ?? [],
         pin_count: pinCounts.get(p.id) ?? 0,
-        active_shift_started: activeByUser.get(p.id) ?? null,
-        last_ping: lastPingByUser.get(p.id) ?? null,
       })),
     );
     setLoading(false);
@@ -195,7 +162,6 @@ function TeamPage() {
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <p className="font-semibold truncate">{m.full_name || m.email}</p>
-                      {m.active_shift_started && <LiveIndicator label="Clocked in" />}
                       {isAdminMember && (
                         <Badge variant="default" className="text-[10px]">Admin</Badge>
                       )}
@@ -215,17 +181,6 @@ function TeamPage() {
                       {m.pin_count} pin{m.pin_count === 1 ? "" : "s"} · joined{" "}
                       {format(new Date(m.created_at), "MMM d, yyyy")}
                     </p>
-                    {m.active_shift_started && (
-                      <p className="text-xs text-emerald-600 dark:text-emerald-400 mt-1 font-medium">
-                        On shift since {format(new Date(m.active_shift_started), "h:mm a")}
-                        {m.last_ping && (
-                          <>
-                            {" · last seen "}
-                            {format(new Date(m.last_ping.recorded_at), "h:mm a")}
-                          </>
-                        )}
-                      </p>
-                    )}
                   </div>
                 </div>
                 <div className="flex gap-1.5 mt-3 flex-wrap">
