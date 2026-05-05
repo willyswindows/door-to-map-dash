@@ -28,8 +28,6 @@ interface TeamMember {
   created_at: string;
   roles: string[];
   pin_count: number;
-  active_shift_started: string | null;
-  last_ping: { lat: number; lng: number; recorded_at: string } | null;
 }
 
 function TeamPage() {
