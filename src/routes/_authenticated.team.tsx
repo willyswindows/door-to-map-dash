@@ -162,7 +162,6 @@ function TeamPage() {
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <p className="font-semibold truncate">{m.full_name || m.email}</p>
-                      </p>
                       {isAdminMember && (
                         <Badge variant="default" className="text-[10px]">Admin</Badge>
                       )}
@@ -182,17 +181,6 @@ function TeamPage() {
                       {m.pin_count} pin{m.pin_count === 1 ? "" : "s"} · joined{" "}
                       {format(new Date(m.created_at), "MMM d, yyyy")}
                     </p>
-                    {m.active_shift_started && (
-                      <p className="text-xs text-emerald-600 dark:text-emerald-400 mt-1 font-medium">
-                        On shift since {format(new Date(m.active_shift_started), "h:mm a")}
-                        {m.last_ping && (
-                          <>
-                            {" · last seen "}
-                            {format(new Date(m.last_ping.recorded_at), "h:mm a")}
-                          </>
-                        )}
-                      </p>
-                    )}
                   </div>
                 </div>
                 <div className="flex gap-1.5 mt-3 flex-wrap">
