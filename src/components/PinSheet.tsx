@@ -245,22 +245,6 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
             />
           </div>
 
-          {/* Follow-up */}
-          {(pinType === "comeback" || followUp) && (
-            <div className="space-y-2">
-              <Label htmlFor="follow-up">
-                Follow-up date & time
-                {pinType === "comeback" && <span className="text-destructive ml-1">*</span>}
-              </Label>
-              <Input
-                id="follow-up"
-                type="datetime-local"
-                value={followUp}
-                onChange={(e) => setFollowUp(e.target.value)}
-                disabled={!canEdit}
-              />
-            </div>
-          )}
         </div>
 
         {canEdit && (
