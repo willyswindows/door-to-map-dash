@@ -157,6 +157,37 @@ function ProgrammaticCenter({ center, zoom }: { center: LatLng; zoom: number }) 
   return null;
 }
 
+function BoundsReporter({
+  onBoundsChanged,
+}: {
+  onBoundsChanged: (b: { north: number; south: number; east: number; west: number }) => void;
+}) {
+  const map = useMap();
+  const timerRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!map) return;
+    const emit = () => {
+      const b = map.getBounds();
+      if (!b) return;
+      const ne = b.getNorthEast();
+      const sw = b.getSouthWest();
+      onBoundsChanged({ north: ne.lat(), east: ne.lng(), south: sw.lat(), west: sw.lng() });
+    };
+    const handler = () => {
+      if (timerRef.current) window.clearTimeout(timerRef.current);
+      timerRef.current = window.setTimeout(emit, 350);
+    };
+    const listener = map.addListener("idle", handler);
+    // Initial emit once bounds are ready
+    handler();
+    return () => {
+      listener.remove();
+      if (timerRef.current) window.clearTimeout(timerRef.current);
+    };
+  }, [map, onBoundsChanged]);
+  return null;
+}
+
 function PinMarker({
   pin,
   draggable,
