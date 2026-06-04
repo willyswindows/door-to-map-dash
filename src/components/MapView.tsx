@@ -15,7 +15,7 @@ import { useTour } from "@/hooks/use-tour";
 import { Filter, LogOut, X, Loader2, Pencil, Check, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { reverseGeocode } from "@/lib/geocode";
+
 import { loadGoogleMapsKey } from "@/lib/maps-key";
 import { useZones } from "@/hooks/use-zones";
 import { ZonesLayer } from "@/components/ZonesLayer";
