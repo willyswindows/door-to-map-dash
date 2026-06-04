@@ -32,6 +32,7 @@ interface PinsMapProps {
   onPinDragEnd?: (pinId: string, lat: number, lng: number) => void;
   onLocateMe?: () => void;
   locating?: boolean;
+  onBoundsChanged?: (b: { north: number; south: number; east: number; west: number }) => void;
   /** Extra map-aware children rendered inside <Map> (e.g. zones layer). */
   children?: React.ReactNode;
 }
@@ -50,6 +51,7 @@ export function PinsMap({
   onPinDragEnd,
   onLocateMe,
   locating,
+  onBoundsChanged,
   children,
 }: PinsMapProps) {
   const [mapType, setMapType] = useState<"hybrid" | "roadmap">("hybrid");
@@ -79,6 +81,7 @@ export function PinsMap({
       >
         <ProgrammaticCenter center={center} zoom={zoom} />
         <UserLocation userPos={userPos} accuracy={userAccuracy ?? null} />
+        {onBoundsChanged ? <BoundsReporter onBoundsChanged={onBoundsChanged} /> : null}
         {(() => {
           const validPins = pins.filter(
             (p) => Number.isFinite(p.latitude) && Number.isFinite(p.longitude),
