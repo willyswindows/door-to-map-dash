@@ -203,23 +203,40 @@ export function MapView() {
     let active = true;
 
     const load = async () => {
-      const [pinsRes, profilesRes] = await Promise.all([
-        supabase.from("pins").select("*").order("created_at", { ascending: false }),
-        supabase.from("profiles").select("id, full_name, email"),
-      ]);
-      if (!active) return;
-      if (pinsRes.error) {
+      const PAGE = 1000;
+      const fetchAllPins = async () => {
+        const all: any[] = [];
+        for (let from = 0; ; from += PAGE) {
+          const { data, error } = await supabase
+            .from("pins")
+            .select("*")
+            .order("created_at", { ascending: false })
+            .range(from, from + PAGE - 1);
+          if (error) throw error;
+          if (!data?.length) break;
+          all.push(...data);
+          if (data.length < PAGE) break;
+        }
+        return all;
+      };
+
+      try {
+        const [pins, profilesRes] = await Promise.all([
+          fetchAllPins(),
+          supabase.from("profiles").select("id, full_name, email"),
+        ]);
+        if (!active) return;
+        const profileMap = new Map(
+          (profilesRes.data ?? []).map((p) => [p.id, { full_name: p.full_name, email: p.email }]),
+        );
+        const enriched: PinWithProfile[] = pins.map((p) => ({
+          ...p,
+          profiles: profileMap.get(p.user_id) ?? null,
+        }));
+        setPins(enriched);
+      } catch {
         toast.error("Failed to load pins");
-        return;
       }
-      const profileMap = new Map(
-        (profilesRes.data ?? []).map((p) => [p.id, { full_name: p.full_name, email: p.email }]),
-      );
-      const enriched: PinWithProfile[] = (pinsRes.data ?? []).map((p) => ({
-        ...p,
-        profiles: profileMap.get(p.user_id) ?? null,
-      }));
-      setPins(enriched);
     };
     load();
 
