@@ -86,10 +86,6 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
     const lng = draft?.longitude ?? existing?.longitude;
     if (lat == null || lng == null) return;
 
-    if (pinType === "comeback" && !followUp) {
-      toast.error("Comeback pins need a follow-up date/time.");
-      return;
-    }
 
     setSaving(true);
     const payload = {
@@ -249,22 +245,6 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
             />
           </div>
 
-          {/* Follow-up */}
-          {(pinType === "comeback" || followUp) && (
-            <div className="space-y-2">
-              <Label htmlFor="follow-up">
-                Follow-up date & time
-                {pinType === "comeback" && <span className="text-destructive ml-1">*</span>}
-              </Label>
-              <Input
-                id="follow-up"
-                type="datetime-local"
-                value={followUp}
-                onChange={(e) => setFollowUp(e.target.value)}
-                disabled={!canEdit}
-              />
-            </div>
-          )}
         </div>
 
         {canEdit && (

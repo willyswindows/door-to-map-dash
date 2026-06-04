@@ -8,6 +8,7 @@ import {
 } from "@vis.gl/react-google-maps";
 import { Locate, LocateFixed, Layers, Loader2 } from "lucide-react";
 import { getPinConfig, type PinType } from "@/lib/pin-types";
+import { ClusteredPinsLayer } from "@/components/ClusteredPinsLayer";
 
 type LatLng = [number, number];
 
@@ -78,19 +79,33 @@ export function PinsMap({
       >
         <ProgrammaticCenter center={center} zoom={zoom} />
         <UserLocation userPos={userPos} accuracy={userAccuracy ?? null} />
-        {markerLib
-          ? pins
-              .filter((pin) => Number.isFinite(pin.latitude) && Number.isFinite(pin.longitude))
-              .map((pin) => (
-                <PinMarker
-                  key={pin.id}
-                  pin={pin}
-                  draggable={draggablePinIds?.has(pin.id) ?? false}
-                  onSelect={() => onPinSelect(pin.id)}
-                  onDragEnd={onPinDragEnd}
-                />
-              ))
-          : null}
+        {(() => {
+          const validPins = pins.filter(
+            (p) => Number.isFinite(p.latitude) && Number.isFinite(p.longitude),
+          );
+          const draggable = draggablePinIds
+            ? validPins.filter((p) => draggablePinIds.has(p.id))
+            : [];
+          const clustered = draggablePinIds
+            ? validPins.filter((p) => !draggablePinIds.has(p.id))
+            : validPins;
+          return (
+            <>
+              <ClusteredPinsLayer pins={clustered} onPinSelect={onPinSelect} />
+              {markerLib
+                ? draggable.map((pin) => (
+                    <PinMarker
+                      key={pin.id}
+                      pin={pin}
+                      draggable
+                      onSelect={() => onPinSelect(pin.id)}
+                      onDragEnd={onPinDragEnd}
+                    />
+                  ))
+                : null}
+            </>
+          );
+        })()}
         {children}
       </Map>
 

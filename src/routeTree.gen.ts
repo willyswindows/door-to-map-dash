@@ -16,7 +16,6 @@ import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated.
 import { Route as AuthenticatedZonesRouteImport } from './routes/_authenticated.zones'
 import { Route as AuthenticatedTeamRouteImport } from './routes/_authenticated.team'
 import { Route as AuthenticatedProfileRouteImport } from './routes/_authenticated.profile'
-import { Route as AuthenticatedComebacksRouteImport } from './routes/_authenticated.comebacks'
 import { Route as AuthenticatedActivityRouteImport } from './routes/_authenticated.activity'
 import { Route as AuthenticatedTimesheetUserIdRouteImport } from './routes/_authenticated.timesheet.$userId'
 
@@ -54,11 +53,6 @@ const AuthenticatedProfileRoute = AuthenticatedProfileRouteImport.update({
   path: '/profile',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
-const AuthenticatedComebacksRoute = AuthenticatedComebacksRouteImport.update({
-  id: '/comebacks',
-  path: '/comebacks',
-  getParentRoute: () => AuthenticatedRoute,
-} as any)
 const AuthenticatedActivityRoute = AuthenticatedActivityRouteImport.update({
   id: '/activity',
   path: '/activity',
@@ -76,7 +70,6 @@ export interface FileRoutesByFullPath {
   '/auth': typeof AuthRoute
   '/reset-password': typeof ResetPasswordRoute
   '/activity': typeof AuthenticatedActivityRoute
-  '/comebacks': typeof AuthenticatedComebacksRoute
   '/profile': typeof AuthenticatedProfileRoute
   '/team': typeof AuthenticatedTeamRoute
   '/zones': typeof AuthenticatedZonesRoute
@@ -86,7 +79,6 @@ export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/reset-password': typeof ResetPasswordRoute
   '/activity': typeof AuthenticatedActivityRoute
-  '/comebacks': typeof AuthenticatedComebacksRoute
   '/profile': typeof AuthenticatedProfileRoute
   '/team': typeof AuthenticatedTeamRoute
   '/zones': typeof AuthenticatedZonesRoute
@@ -99,7 +91,6 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/reset-password': typeof ResetPasswordRoute
   '/_authenticated/activity': typeof AuthenticatedActivityRoute
-  '/_authenticated/comebacks': typeof AuthenticatedComebacksRoute
   '/_authenticated/profile': typeof AuthenticatedProfileRoute
   '/_authenticated/team': typeof AuthenticatedTeamRoute
   '/_authenticated/zones': typeof AuthenticatedZonesRoute
@@ -113,7 +104,6 @@ export interface FileRouteTypes {
     | '/auth'
     | '/reset-password'
     | '/activity'
-    | '/comebacks'
     | '/profile'
     | '/team'
     | '/zones'
@@ -123,7 +113,6 @@ export interface FileRouteTypes {
     | '/auth'
     | '/reset-password'
     | '/activity'
-    | '/comebacks'
     | '/profile'
     | '/team'
     | '/zones'
@@ -135,7 +124,6 @@ export interface FileRouteTypes {
     | '/auth'
     | '/reset-password'
     | '/_authenticated/activity'
-    | '/_authenticated/comebacks'
     | '/_authenticated/profile'
     | '/_authenticated/team'
     | '/_authenticated/zones'
@@ -200,13 +188,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedProfileRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
-    '/_authenticated/comebacks': {
-      id: '/_authenticated/comebacks'
-      path: '/comebacks'
-      fullPath: '/comebacks'
-      preLoaderRoute: typeof AuthenticatedComebacksRouteImport
-      parentRoute: typeof AuthenticatedRoute
-    }
     '/_authenticated/activity': {
       id: '/_authenticated/activity'
       path: '/activity'
@@ -226,7 +207,6 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedRouteChildren {
   AuthenticatedActivityRoute: typeof AuthenticatedActivityRoute
-  AuthenticatedComebacksRoute: typeof AuthenticatedComebacksRoute
   AuthenticatedProfileRoute: typeof AuthenticatedProfileRoute
   AuthenticatedTeamRoute: typeof AuthenticatedTeamRoute
   AuthenticatedZonesRoute: typeof AuthenticatedZonesRoute
@@ -236,7 +216,6 @@ interface AuthenticatedRouteChildren {
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedActivityRoute: AuthenticatedActivityRoute,
-  AuthenticatedComebacksRoute: AuthenticatedComebacksRoute,
   AuthenticatedProfileRoute: AuthenticatedProfileRoute,
   AuthenticatedTeamRoute: AuthenticatedTeamRoute,
   AuthenticatedZonesRoute: AuthenticatedZonesRoute,
@@ -256,3 +235,12 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
+
+import type { getRouter } from './router.tsx'
+import type { createStart } from '@tanstack/react-start'
+declare module '@tanstack/react-start' {
+  interface Register {
+    ssr: true
+    router: Awaited<ReturnType<typeof getRouter>>
+  }
+}

@@ -337,14 +337,6 @@ function ActivityPage() {
                     <span className="font-medium">{repName}</span>
                     <span>·</span>
                     <span>{cfg.label}</span>
-                    {pin.follow_up_datetime && (
-                      <>
-                        <span>·</span>
-                        <span className="text-pin-comeback font-medium">
-                          Follow up {format(new Date(pin.follow_up_datetime), "MMM d, h:mm a")}
-                        </span>
-                      </>
-                    )}
                   </div>
                   {pin.notes && (
                     <p className="text-sm mt-2 text-foreground/80 line-clamp-2">{pin.notes}</p>

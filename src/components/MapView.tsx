@@ -128,12 +128,6 @@ export function MapView() {
       placement: "top",
     },
     {
-      selector: '[data-tour="nav-comebacks"]',
-      title: "Comebacks calendar",
-      body: "Anything you flag as a comeback shows up here so you never forget a follow-up.",
-      placement: "top",
-    },
-    {
       selector: '[data-tour="nav-profile"]',
       title: "Your profile",
       body: "Edit your name, manage integrations, and replay this tutorial anytime.",
