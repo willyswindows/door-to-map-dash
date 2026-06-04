@@ -34,7 +34,7 @@ const LEGACY_PIN_TYPES: PinTypeConfig[] = [
 
 const ALL_PIN_TYPES = [...PIN_TYPES, ...LEGACY_PIN_TYPES];
 
-export const PIN_TYPE_MAP: Record<PinType, PinTypeConfig> = PIN_TYPES.reduce(
+export const PIN_TYPE_MAP: Record<PinType, PinTypeConfig> = ALL_PIN_TYPES.reduce(
   (acc, t) => {
     acc[t.value] = t;
     return acc;
