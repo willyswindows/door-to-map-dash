@@ -193,42 +193,48 @@ export function MapView() {
     setLocating(true);
   };
 
-  // Load pins + subscribe to realtime
-  useEffect(() => {
-    let active = true;
+  // Viewport-based pin loading: only fetch pins inside the current map bounds.
+  const [bounds, setBounds] = useState<{ north: number; south: number; east: number; west: number } | null>(null);
+  const loadSeqRef = useRef(0);
 
-    const load = async () => {
+  useEffect(() => {
+    if (!bounds) return;
+    const seq = ++loadSeqRef.current;
+    let active = true;
+    (async () => {
       try {
-        const [pins, profilesRes] = await Promise.all([
-          fetchAllPaged<any>(() =>
-            supabase.from("pins").select("*").order("created_at", { ascending: false }),
-          ),
-          supabase.from("profiles").select("id, full_name, email"),
-        ]);
-        if (!active) return;
-        const profileMap = new Map(
-          (profilesRes.data ?? []).map((p) => [p.id, { full_name: p.full_name, email: p.email }]),
+        const rows = await fetchAllPaged<any>(() =>
+          supabase
+            .from("pins")
+            .select("id, user_id, latitude, longitude, pin_type, created_at")
+            .gte("latitude", bounds.south)
+            .lte("latitude", bounds.north)
+            .gte("longitude", bounds.west)
+            .lte("longitude", bounds.east)
+            .order("created_at", { ascending: false })
+            .limit(5000),
         );
-        const enriched: PinWithProfile[] = pins.map((p: any) => ({
-          ...p,
-          profiles: profileMap.get(p.user_id) ?? null,
-        }));
-        setPins(enriched);
+        if (!active || seq !== loadSeqRef.current) return;
+        setPins(rows as PinWithProfile[]);
       } catch {
         toast.error("Failed to load pins");
       }
+    })();
+    return () => {
+      active = false;
     };
-    load();
+  }, [bounds]);
 
+  // Subscribe to realtime — bump bounds to trigger refetch on any change
+  useEffect(() => {
     const channel = supabase
       .channel("pins-changes")
       .on("postgres_changes", { event: "*", schema: "public", table: "pins" }, () => {
-        load();
+        // Trigger refetch by re-using current bounds
+        setBounds((b) => (b ? { ...b } : b));
       })
       .subscribe();
-
     return () => {
-      active = false;
       supabase.removeChannel(channel);
     };
   }, []);
@@ -245,17 +251,12 @@ export function MapView() {
 
   const mapPins = useMemo(
     () =>
-      visiblePins.map(({ id, latitude, longitude, pin_type, lead_name }) => {
-        const typeLabel = PIN_TYPES.find((p) => p.value === pin_type)?.label ?? pin_type;
-        const name = lead_name?.trim();
-        return {
-          id,
-          latitude,
-          longitude,
-          pin_type,
-          label: name ? `${name} · ${typeLabel}` : typeLabel,
-        };
-      }),
+      visiblePins.map(({ id, latitude, longitude, pin_type }) => ({
+        id,
+        latitude,
+        longitude,
+        pin_type,
+      })),
     [visiblePins],
   );
 
