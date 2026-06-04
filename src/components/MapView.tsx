@@ -446,16 +446,31 @@ export function MapView() {
               pins={mapPins}
               draggablePinIds={draggablePinIds}
               onMapClick={handleMapClick}
-              onPinSelect={(pinId) => {
+              onPinSelect={async (pinId) => {
                 const pin = visiblePins.find((item) => item.id === pinId);
                 if (!pin) return;
                 setDraft(null);
+                // Show what we have immediately; enrich with profile + full row in background.
                 setSelected(pin);
+                const [{ data: full }, { data: prof }] = await Promise.all([
+                  supabase.from("pins").select("*").eq("id", pinId).maybeSingle(),
+                  supabase
+                    .from("profiles")
+                    .select("full_name, email")
+                    .eq("id", pin.user_id)
+                    .maybeSingle(),
+                ]);
+                setSelected((cur) =>
+                  cur && cur.id === pinId
+                    ? ({ ...(full ?? cur), profiles: prof ?? null } as PinWithProfile)
+                    : cur,
+                );
               }}
               onPinDragEnd={handlePinDragEnd}
               onLocateMe={recenterOnMe}
               locating={locating}
               userAccuracy={userAccuracy}
+              onBoundsChanged={setBounds}
             >
               <ZonesLayer
                 zones={zones}
