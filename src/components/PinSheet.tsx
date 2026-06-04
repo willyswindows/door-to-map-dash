@@ -86,10 +86,6 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
     const lng = draft?.longitude ?? existing?.longitude;
     if (lat == null || lng == null) return;
 
-    if (pinType === "comeback" && !followUp) {
-      toast.error("Comeback pins need a follow-up date/time.");
-      return;
-    }
 
     setSaving(true);
     const payload = {
