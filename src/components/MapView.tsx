@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { APIProvider } from "@vis.gl/react-google-maps";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllPaged } from "@/lib/fetch-all-pins";
 import { useAuth } from "@/contexts/AuthContext";
 import { PIN_TYPES, type PinType } from "@/lib/pin-types";
 import { PinSheet, type PinDraft, type PinRecord } from "@/components/PinSheet";
@@ -203,33 +204,18 @@ export function MapView() {
     let active = true;
 
     const load = async () => {
-      const PAGE = 1000;
-      const fetchAllPins = async () => {
-        const all: any[] = [];
-        for (let from = 0; ; from += PAGE) {
-          const { data, error } = await supabase
-            .from("pins")
-            .select("*")
-            .order("created_at", { ascending: false })
-            .range(from, from + PAGE - 1);
-          if (error) throw error;
-          if (!data?.length) break;
-          all.push(...data);
-          if (data.length < PAGE) break;
-        }
-        return all;
-      };
-
       try {
         const [pins, profilesRes] = await Promise.all([
-          fetchAllPins(),
+          fetchAllPaged<any>(() =>
+            supabase.from("pins").select("*").order("created_at", { ascending: false }),
+          ),
           supabase.from("profiles").select("id, full_name, email"),
         ]);
         if (!active) return;
         const profileMap = new Map(
           (profilesRes.data ?? []).map((p) => [p.id, { full_name: p.full_name, email: p.email }]),
         );
-        const enriched: PinWithProfile[] = pins.map((p) => ({
+        const enriched: PinWithProfile[] = pins.map((p: any) => ({
           ...p,
           profiles: profileMap.get(p.user_id) ?? null,
         }));

@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllPaged } from "@/lib/fetch-all-pins";
 import { useAuth } from "@/contexts/AuthContext";
 import { format, isPast, isWithinInterval, addDays, startOfDay } from "date-fns";
 import { Calendar, AlertCircle } from "lucide-react";
@@ -33,22 +34,25 @@ function ComebacksPage() {
   useEffect(() => {
     let active = true;
     const load = async () => {
-      let query = supabase
-        .from("pins")
-        .select("*")
-        .not("follow_up_datetime", "is", null)
-        .order("follow_up_datetime", { ascending: true });
-      if (!isAdmin && user) query = query.eq("user_id", user.id);
-
-      const [pinsRes, profilesRes] = await Promise.all([
-        query,
-        supabase.from("profiles").select("id, full_name, email"),
-      ]);
-      if (!active) return;
-      if (pinsRes.error) toast.error("Failed to load comebacks");
-      setPins((pinsRes.data ?? []) as PinRecord[]);
-      setProfiles((profilesRes.data ?? []) as ProfileLite[]);
-      setLoading(false);
+      try {
+        const pins = await fetchAllPaged<PinRecord>(() => {
+          let q = supabase
+            .from("pins")
+            .select("*")
+            .not("follow_up_datetime", "is", null)
+            .order("follow_up_datetime", { ascending: true });
+          if (!isAdmin && user) q = q.eq("user_id", user.id);
+          return q;
+        });
+        const profilesRes = await supabase.from("profiles").select("id, full_name, email");
+        if (!active) return;
+        setPins(pins);
+        setProfiles((profilesRes.data ?? []) as ProfileLite[]);
+      } catch {
+        toast.error("Failed to load comebacks");
+      } finally {
+        if (active) setLoading(false);
+      }
     };
     load();
     return () => {
