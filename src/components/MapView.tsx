@@ -15,7 +15,7 @@ import { useTour } from "@/hooks/use-tour";
 import { Filter, LogOut, X, Loader2, Pencil, Check, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { reverseGeocode } from "@/lib/geocode";
+
 import { loadGoogleMapsKey } from "@/lib/maps-key";
 import { useZones } from "@/hooks/use-zones";
 import { ZonesLayer } from "@/components/ZonesLayer";
@@ -300,16 +300,6 @@ export function MapView() {
           },
         },
       });
-      // Fire-and-forget address fill
-      reverseGeocode(lat, lng)
-        .then(async (addr) => {
-          if (!data || !addr) return;
-          await supabase.from("pins").update({ address: addr }).eq("id", data.id);
-          setPins((prev) =>
-            prev.map((p) => (p.id === data.id ? { ...p, address: addr } : p)),
-          );
-        })
-        .catch(() => {});
       return;
     }
     setDraft({ latitude: lat, longitude: lng });
