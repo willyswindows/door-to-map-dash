@@ -8,6 +8,7 @@ import {
 } from "@vis.gl/react-google-maps";
 import { Locate, LocateFixed, Layers, Loader2 } from "lucide-react";
 import { getPinConfig, type PinType } from "@/lib/pin-types";
+import { ClusteredPinsLayer } from "@/components/ClusteredPinsLayer";
 
 type LatLng = [number, number];
 
