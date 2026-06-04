@@ -20,7 +20,6 @@ export interface PinTypeConfig {
 
 export const PIN_TYPES: PinTypeConfig[] = [
   { value: "flyer", label: "Flyer Delivered", emoji: "📄", color: "#f4c430", bgClass: "bg-pin-flyer", fgClass: "text-pin-flyer-foreground" },
-  { value: "knocked", label: "Knocked", emoji: "🚪", color: "#22c55e", bgClass: "bg-pin-knocked", fgClass: "text-pin-knocked-foreground" },
   { value: "not_home", label: "Not Home", emoji: "🏚️", color: "#94a3b8", bgClass: "bg-pin-not-home", fgClass: "text-pin-not-home-foreground" },
   { value: "quote", label: "Quote Given", emoji: "💬", color: "#3b82f6", bgClass: "bg-pin-quote", fgClass: "text-pin-quote-foreground" },
   { value: "not_interested", label: "Not Interested", emoji: "✕", color: "#ef4444", bgClass: "bg-pin-not-interested", fgClass: "text-pin-not-interested-foreground" },
@@ -30,6 +29,7 @@ export const PIN_TYPES: PinTypeConfig[] = [
 // Legacy types still present in DB but not user-selectable
 const LEGACY_PIN_TYPES: PinTypeConfig[] = [
   { value: "comeback", label: "Comeback", emoji: "🔁", color: "#f97316", bgClass: "bg-pin-comeback", fgClass: "text-pin-comeback-foreground" },
+  { value: "knocked", label: "Knocked", emoji: "🚪", color: "#22c55e", bgClass: "bg-pin-knocked", fgClass: "text-pin-knocked-foreground" },
 ];
 
 const ALL_PIN_TYPES = [...PIN_TYPES, ...LEGACY_PIN_TYPES];
