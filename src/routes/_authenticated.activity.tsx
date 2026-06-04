@@ -103,18 +103,18 @@ function ActivityPage() {
       if (created >= todayStart) today++;
       if (created >= weekStart) week++;
     }
-    const knocked = counts.knocked ?? 0;
+    const flyers = counts.flyer ?? 0;
     const quotes = counts.quote ?? 0;
     const sales = counts.sale ?? 0;
     const notHome = counts.not_home ?? 0;
     const notInterested = counts.not_interested ?? 0;
-    // Close rate = sales / quotes given (industry standard for D2D)
+    // Close rate = sales / quotes given
     const closeRate = quotes > 0 ? (sales / quotes) * 100 : 0;
-    // Contact rate = (knocked) / (knocked + not_home)
+    // Contact rate = flyers / (flyers + not_home)
     const contactRate =
-      knocked + notHome > 0 ? (knocked / (knocked + notHome)) * 100 : 0;
-    // Quote rate = quotes / knocked (how often a knock turns into a quote)
-    const quoteRate = knocked > 0 ? (quotes / knocked) * 100 : 0;
+      flyers + notHome > 0 ? (flyers / (flyers + notHome)) * 100 : 0;
+    // Quote rate = quotes / flyers
+    const quoteRate = flyers > 0 ? (quotes / flyers) * 100 : 0;
 
     return {
       counts,
@@ -123,7 +123,7 @@ function ActivityPage() {
       week,
       sales,
       quotes,
-      knocked,
+      flyers,
       notHome,
       notInterested,
       closeRate,
@@ -190,14 +190,14 @@ function ActivityPage() {
                 {stats.quoteRate.toFixed(0)}%
               </p>
               <p className="text-[11px] text-muted-foreground">
-                {stats.quotes}/{stats.knocked} knocks
+                {stats.quotes}/{stats.flyers} flyers
               </p>
             </div>
             <div className="rounded-xl border border-border bg-card p-3">
               <p className="text-[11px] uppercase tracking-wide text-muted-foreground font-medium">
                 Contact rate
               </p>
-              <p className="text-2xl font-bold tabular-nums mt-0.5 text-pin-knocked">
+              <p className="text-2xl font-bold tabular-nums mt-0.5 text-pin-flyer">
                 {stats.contactRate.toFixed(0)}%
               </p>
               <p className="text-[11px] text-muted-foreground">
