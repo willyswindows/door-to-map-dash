@@ -203,26 +203,11 @@ export function MapView() {
     let active = true;
 
     const load = async () => {
-      const PAGE = 1000;
-      const fetchAllPins = async () => {
-        const all: any[] = [];
-        for (let from = 0; ; from += PAGE) {
-          const { data, error } = await supabase
-            .from("pins")
-            .select("*")
-            .order("created_at", { ascending: false })
-            .range(from, from + PAGE - 1);
-          if (error) throw error;
-          if (!data?.length) break;
-          all.push(...data);
-          if (data.length < PAGE) break;
-        }
-        return all;
-      };
-
       try {
         const [pins, profilesRes] = await Promise.all([
-          fetchAllPins(),
+          fetchAllPaged<any>(() =>
+            supabase.from("pins").select("*").order("created_at", { ascending: false }),
+          ),
           supabase.from("profiles").select("id, full_name, email"),
         ]);
         if (!active) return;
