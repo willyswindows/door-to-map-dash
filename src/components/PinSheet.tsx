@@ -24,7 +24,7 @@ export interface PinRecord {
   longitude: number;
   pin_type: PinType;
   notes: string | null;
-  follow_up_datetime: string | null;
+  
   created_at: string;
   updated_at: string;
   profiles?: { full_name: string | null; email: string } | null;
