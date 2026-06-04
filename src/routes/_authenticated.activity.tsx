@@ -38,15 +38,21 @@ function ActivityPage() {
   useEffect(() => {
     let active = true;
     const load = async () => {
-      const [pinsRes, profilesRes] = await Promise.all([
-        supabase.from("pins").select("*").order("created_at", { ascending: false }).limit(500),
-        supabase.from("profiles").select("id, full_name, email"),
-      ]);
-      if (!active) return;
-      if (pinsRes.error) toast.error("Failed to load activity");
-      setPins((pinsRes.data ?? []) as PinRecord[]);
-      setProfiles((profilesRes.data ?? []) as ProfileLite[]);
-      setLoading(false);
+      try {
+        const [pins, profilesRes] = await Promise.all([
+          fetchAllPaged<PinRecord>(() =>
+            supabase.from("pins").select("*").order("created_at", { ascending: false }),
+          ),
+          supabase.from("profiles").select("id, full_name, email"),
+        ]);
+        if (!active) return;
+        setPins(pins);
+        setProfiles((profilesRes.data ?? []) as ProfileLite[]);
+      } catch {
+        toast.error("Failed to load activity");
+      } finally {
+        if (active) setLoading(false);
+      }
     };
     load();
     return () => {
