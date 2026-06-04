@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { APIProvider } from "@vis.gl/react-google-maps";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllPaged } from "@/lib/fetch-all-pins";
 import { useAuth } from "@/contexts/AuthContext";
 import { PIN_TYPES, type PinType } from "@/lib/pin-types";
 import { PinSheet, type PinDraft, type PinRecord } from "@/components/PinSheet";
