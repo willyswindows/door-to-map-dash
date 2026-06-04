@@ -53,7 +53,6 @@ export type Database = {
         Row: {
           address: string | null
           created_at: string
-          follow_up_datetime: string | null
           id: string
           latitude: number
           lead_name: string | null
@@ -66,7 +65,6 @@ export type Database = {
         Insert: {
           address?: string | null
           created_at?: string
-          follow_up_datetime?: string | null
           id?: string
           latitude: number
           lead_name?: string | null
@@ -79,7 +77,6 @@ export type Database = {
         Update: {
           address?: string | null
           created_at?: string
-          follow_up_datetime?: string | null
           id?: string
           latitude?: number
           lead_name?: string | null
@@ -267,14 +264,7 @@ export type Database = {
     }
     Enums: {
       app_role: "admin" | "rep" | "setter" | "closer" | "flyer"
-      pin_type:
-        | "flyer"
-        | "knocked"
-        | "quote"
-        | "comeback"
-        | "not_interested"
-        | "sale"
-        | "not_home"
+      pin_type: "flyer" | "not_home" | "quote" | "not_interested" | "sale"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -403,15 +393,7 @@ export const Constants = {
   public: {
     Enums: {
       app_role: ["admin", "rep", "setter", "closer", "flyer"],
-      pin_type: [
-        "flyer",
-        "knocked",
-        "quote",
-        "comeback",
-        "not_interested",
-        "sale",
-        "not_home",
-      ],
+      pin_type: ["flyer", "not_home", "quote", "not_interested", "sale"],
     },
   },
 } as const

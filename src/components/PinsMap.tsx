@@ -32,6 +32,7 @@ interface PinsMapProps {
   onPinDragEnd?: (pinId: string, lat: number, lng: number) => void;
   onLocateMe?: () => void;
   locating?: boolean;
+  onBoundsChanged?: (b: { north: number; south: number; east: number; west: number }) => void;
   /** Extra map-aware children rendered inside <Map> (e.g. zones layer). */
   children?: React.ReactNode;
 }
@@ -50,6 +51,7 @@ export function PinsMap({
   onPinDragEnd,
   onLocateMe,
   locating,
+  onBoundsChanged,
   children,
 }: PinsMapProps) {
   const [mapType, setMapType] = useState<"hybrid" | "roadmap">("hybrid");
@@ -79,6 +81,7 @@ export function PinsMap({
       >
         <ProgrammaticCenter center={center} zoom={zoom} />
         <UserLocation userPos={userPos} accuracy={userAccuracy ?? null} />
+        {onBoundsChanged ? <BoundsReporter onBoundsChanged={onBoundsChanged} /> : null}
         {(() => {
           const validPins = pins.filter(
             (p) => Number.isFinite(p.latitude) && Number.isFinite(p.longitude),
@@ -151,6 +154,37 @@ function ProgrammaticCenter({ center, zoom }: { center: LatLng; zoom: number }) 
     map.setZoom(zoom);
   }, [map, center, zoom]);
 
+  return null;
+}
+
+function BoundsReporter({
+  onBoundsChanged,
+}: {
+  onBoundsChanged: (b: { north: number; south: number; east: number; west: number }) => void;
+}) {
+  const map = useMap();
+  const timerRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!map) return;
+    const emit = () => {
+      const b = map.getBounds();
+      if (!b) return;
+      const ne = b.getNorthEast();
+      const sw = b.getSouthWest();
+      onBoundsChanged({ north: ne.lat(), east: ne.lng(), south: sw.lat(), west: sw.lng() });
+    };
+    const handler = () => {
+      if (timerRef.current) window.clearTimeout(timerRef.current);
+      timerRef.current = window.setTimeout(emit, 350);
+    };
+    const listener = map.addListener("idle", handler);
+    // Initial emit once bounds are ready
+    handler();
+    return () => {
+      listener.remove();
+      if (timerRef.current) window.clearTimeout(timerRef.current);
+    };
+  }, [map, onBoundsChanged]);
   return null;
 }
 
