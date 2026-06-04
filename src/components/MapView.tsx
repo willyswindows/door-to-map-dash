@@ -215,7 +215,7 @@ export function MapView() {
         const profileMap = new Map(
           (profilesRes.data ?? []).map((p) => [p.id, { full_name: p.full_name, email: p.email }]),
         );
-        const enriched: PinWithProfile[] = pins.map((p) => ({
+        const enriched: PinWithProfile[] = pins.map((p: any) => ({
           ...p,
           profiles: profileMap.get(p.user_id) ?? null,
         }));
