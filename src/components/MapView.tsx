@@ -380,7 +380,7 @@ export function MapView() {
                   </div>
                   <div className="space-y-1.5">
                     <p className="text-xs font-medium text-muted-foreground px-1 mb-1">Pin types</p>
-                    {PIN_TYPES.map((t) => {
+                    {visiblePinTypeConfigs.map((t) => {
                       const active = filterTypes.has(t.value);
                       return (
                         <button
