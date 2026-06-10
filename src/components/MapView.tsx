@@ -516,7 +516,7 @@ export function MapView() {
       {/* Quick-drop palette — tap to arm, tap map to drop instantly */}
       <div className="fixed left-1/2 -translate-x-1/2 z-[400] max-w-[calc(100vw-1.5rem)] bottom-[calc(68px+env(safe-area-inset-bottom)+0.75rem)]" data-tour="quick-drop">
         <div className="bg-card/95 backdrop-blur px-2 py-2 rounded-2xl shadow-lg border border-border flex gap-1 overflow-x-auto">
-          {PIN_TYPES.map((t) => {
+          {visiblePinTypeConfigs.map((t) => {
             const count = pins.filter((p) => p.pin_type === t.value).length;
             const active = armedType === t.value;
             return (
