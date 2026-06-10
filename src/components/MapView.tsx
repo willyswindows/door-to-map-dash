@@ -221,6 +221,7 @@ export function MapView() {
           supabase
             .from("pins")
             .select("id, user_id, latitude, longitude, pin_type, created_at")
+            .in("pin_type", allowedPinTypes)
             .gte("latitude", bounds.south)
             .lte("latitude", bounds.north)
             .gte("longitude", bounds.west)
@@ -237,7 +238,8 @@ export function MapView() {
     return () => {
       active = false;
     };
-  }, [bounds]);
+  }, [bounds, allowedPinTypes]);
+
 
   // Subscribe to realtime — bump bounds to trigger refetch on any change
   useEffect(() => {
