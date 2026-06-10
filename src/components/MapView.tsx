@@ -29,7 +29,20 @@ export interface PinWithProfile extends PinRecord {
 }
 
 export function MapView() {
-  const { user, isAdmin, signOut } = useAuth();
+  const { user, isAdmin, primaryRole, signOut } = useAuth();
+  const isFlyerUser = primaryRole === "flyer";
+  const allowedPinTypes = useMemo<PinType[]>(
+    () =>
+      (isFlyerUser
+        ? PIN_TYPES.filter((t) => t.value === "flyer")
+        : PIN_TYPES.filter((t) => t.value !== "flyer")
+      ).map((t) => t.value),
+    [isFlyerUser],
+  );
+  const visiblePinTypeConfigs = useMemo(
+    () => PIN_TYPES.filter((t) => allowedPinTypes.includes(t.value)),
+    [allowedPinTypes],
+  );
   const [mounted, setMounted] = useState(false);
   const [userPos, setUserPos] = useState<[number, number] | null>(null);
   const [userAccuracy, setUserAccuracy] = useState<number | null>(null);
@@ -42,7 +55,8 @@ export function MapView() {
   const [pins, setPins] = useState<PinWithProfile[]>([]);
   const [draft, setDraft] = useState<PinDraft | null>(null);
   const [selected, setSelected] = useState<PinWithProfile | null>(null);
-  const [filterTypes, setFilterTypes] = useState<Set<PinType>>(new Set(PIN_TYPES.map((p) => p.value)));
+  const [filterTypes, setFilterTypes] = useState<Set<PinType>>(new Set(allowedPinTypes));
+
   const [showOnlyMine, setShowOnlyMine] = useState(false);
   const [armedType, setArmedType] = useState<PinType | null>(null);
   const initialCenter = useRef<[number, number]>([39.8283, -98.5795]);
