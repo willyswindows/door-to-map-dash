@@ -21,7 +21,12 @@ import {
   SheetFooter,
 } from "@/components/ui/sheet";
 import { Label } from "@/components/ui/label";
-import { Settings2, TrendingUp, TrendingDown, Minus } from "lucide-react";
+import { Settings2, TrendingUp, TrendingDown, Minus, Plug } from "lucide-react";
+
+const JOBBER_KPIS: { label: string; hint: string }[] = [
+  { label: "Total Revenue", hint: "Booked job revenue" },
+  { label: "Total $ Value Quoted", hint: "Sum of all quote amounts" },
+];
 import type { PinType } from "@/lib/pin-types";
 import { toast } from "sonner";
 
@@ -376,6 +381,30 @@ function KpisPage() {
           })}
         </section>
       )}
+
+      {/* Jobber-sourced KPIs — coming soon */}
+      <section className="mt-3 grid grid-cols-2 gap-2">
+        {JOBBER_KPIS.map((def) => (
+          <div
+            key={def.label}
+            className="relative rounded-2xl border border-dashed border-border bg-card/50 p-4 overflow-hidden"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <p className="text-[11px] uppercase tracking-wide text-muted-foreground font-semibold leading-tight">
+                {def.label}
+              </p>
+              <span className="inline-flex items-center gap-1 rounded-full bg-muted px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">
+                <Plug className="h-2.5 w-2.5" />
+                Jobber
+              </span>
+            </div>
+            <div className="mt-2 h-8 w-24 rounded-md bg-muted animate-pulse" />
+            <div className="mt-1 h-3 w-32 rounded bg-muted/70 animate-pulse" />
+            <div className="mt-3 h-1.5 w-full rounded-full bg-muted" />
+            <p className="mt-2 text-[11px] text-muted-foreground italic">Coming soon</p>
+          </div>
+        ))}
+      </section>
 
       {!loading && scoped.length === 0 && (
         <p className="mt-6 text-center text-sm text-muted-foreground">
