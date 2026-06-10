@@ -29,7 +29,20 @@ export interface PinWithProfile extends PinRecord {
 }
 
 export function MapView() {
-  const { user, isAdmin, signOut } = useAuth();
+  const { user, isAdmin, primaryRole, signOut } = useAuth();
+  const isFlyerUser = primaryRole === "flyer";
+  const allowedPinTypes = useMemo<PinType[]>(
+    () =>
+      (isFlyerUser
+        ? PIN_TYPES.filter((t) => t.value === "flyer")
+        : PIN_TYPES.filter((t) => t.value !== "flyer")
+      ).map((t) => t.value),
+    [isFlyerUser],
+  );
+  const visiblePinTypeConfigs = useMemo(
+    () => PIN_TYPES.filter((t) => allowedPinTypes.includes(t.value)),
+    [allowedPinTypes],
+  );
   const [mounted, setMounted] = useState(false);
   const [userPos, setUserPos] = useState<[number, number] | null>(null);
   const [userAccuracy, setUserAccuracy] = useState<number | null>(null);
@@ -42,7 +55,8 @@ export function MapView() {
   const [pins, setPins] = useState<PinWithProfile[]>([]);
   const [draft, setDraft] = useState<PinDraft | null>(null);
   const [selected, setSelected] = useState<PinWithProfile | null>(null);
-  const [filterTypes, setFilterTypes] = useState<Set<PinType>>(new Set(PIN_TYPES.map((p) => p.value)));
+  const [filterTypes, setFilterTypes] = useState<Set<PinType>>(new Set(allowedPinTypes));
+
   const [showOnlyMine, setShowOnlyMine] = useState(false);
   const [armedType, setArmedType] = useState<PinType | null>(null);
   const initialCenter = useRef<[number, number]>([39.8283, -98.5795]);
@@ -207,6 +221,7 @@ export function MapView() {
           supabase
             .from("pins")
             .select("id, user_id, latitude, longitude, pin_type, created_at")
+            .in("pin_type", allowedPinTypes)
             .gte("latitude", bounds.south)
             .lte("latitude", bounds.north)
             .gte("longitude", bounds.west)
@@ -223,7 +238,8 @@ export function MapView() {
     return () => {
       active = false;
     };
-  }, [bounds]);
+  }, [bounds, allowedPinTypes]);
+
 
   // Subscribe to realtime — bump bounds to trigger refetch on any change
   useEffect(() => {
@@ -364,7 +380,7 @@ export function MapView() {
                   </div>
                   <div className="space-y-1.5">
                     <p className="text-xs font-medium text-muted-foreground px-1 mb-1">Pin types</p>
-                    {PIN_TYPES.map((t) => {
+                    {visiblePinTypeConfigs.map((t) => {
                       const active = filterTypes.has(t.value);
                       return (
                         <button
@@ -500,7 +516,7 @@ export function MapView() {
       {/* Quick-drop palette — tap to arm, tap map to drop instantly */}
       <div className="fixed left-1/2 -translate-x-1/2 z-[400] max-w-[calc(100vw-1.5rem)] bottom-[calc(68px+env(safe-area-inset-bottom)+0.75rem)]" data-tour="quick-drop">
         <div className="bg-card/95 backdrop-blur px-2 py-2 rounded-2xl shadow-lg border border-border flex gap-1 overflow-x-auto">
-          {PIN_TYPES.map((t) => {
+          {visiblePinTypeConfigs.map((t) => {
             const count = pins.filter((p) => p.pin_type === t.value).length;
             const active = armedType === t.value;
             return (
