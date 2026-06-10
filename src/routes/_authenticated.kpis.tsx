@@ -21,7 +21,12 @@ import {
   SheetFooter,
 } from "@/components/ui/sheet";
 import { Label } from "@/components/ui/label";
-import { Settings2, TrendingUp, TrendingDown, Minus } from "lucide-react";
+import { Settings2, TrendingUp, TrendingDown, Minus, Plug } from "lucide-react";
+
+const JOBBER_KPIS: { label: string; hint: string }[] = [
+  { label: "Total Revenue", hint: "Booked job revenue" },
+  { label: "Total $ Value Quoted", hint: "Sum of all quote amounts" },
+];
 import type { PinType } from "@/lib/pin-types";
 import { toast } from "sonner";
 
