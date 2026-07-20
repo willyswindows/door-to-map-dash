@@ -249,7 +249,7 @@ function KpisPage() {
     };
   }, [scoped]);
 
-  const units = useMemo<Record<KpiKey, number>>(() => {
+  const formulaUnits = useMemo<Record<KpiKey, { from: number; to: number }>>(() => {
     let doors = 0;
     let convos = 0;
     let quotes = 0;
@@ -261,11 +261,11 @@ function KpisPage() {
       if (p.pin_type === "sale") booked++;
     }
     return {
-      knock_to_convo: convos,
-      convo_to_quote: quotes,
-      quote_to_closed: booked,
-      doors_knocked: doors,
-      jobs_booked: booked,
+      knock_to_convo: { from: doors, to: convos },
+      convo_to_quote: { from: convos, to: quotes },
+      quote_to_closed: { from: quotes, to: booked },
+      doors_knocked: { from: doors, to: doors },
+      jobs_booked: { from: booked, to: booked },
     };
   }, [scoped]);
 
@@ -388,7 +388,9 @@ function KpisPage() {
                 <p className={`text-3xl font-bold tabular-nums mt-2 ${cls.text}`}>
                   {formatValue(val, def.format)}
                   {def.format === "percent" && (
-                    <span className="text-lg font-semibold opacity-70 ml-1">({units[def.key]})</span>
+                    <span className="text-lg font-semibold opacity-70 ml-1">
+                      ({formulaUnits[def.key].from}→{formulaUnits[def.key].to})
+                    </span>
                   )}
                 </p>
                 <p className="text-[11px] text-muted-foreground mt-0.5 line-clamp-1">{def.hint}</p>
