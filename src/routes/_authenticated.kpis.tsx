@@ -387,6 +387,9 @@ function KpisPage() {
                 </div>
                 <p className={`text-3xl font-bold tabular-nums mt-2 ${cls.text}`}>
                   {formatValue(val, def.format)}
+                  {def.format === "percent" && (
+                    <span className="text-lg font-semibold opacity-70 ml-1">({units[def.key]})</span>
+                  )}
                 </p>
                 <p className="text-[11px] text-muted-foreground mt-0.5 line-clamp-1">{def.hint}</p>
 
