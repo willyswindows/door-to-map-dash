@@ -249,6 +249,26 @@ function KpisPage() {
     };
   }, [scoped]);
 
+  const units = useMemo<Record<KpiKey, number>>(() => {
+    let doors = 0;
+    let convos = 0;
+    let quotes = 0;
+    let booked = 0;
+    for (const p of scoped) {
+      if (p.pin_type !== "flyer") doors++;
+      if (p.pin_type === "quote" || p.pin_type === "not_interested" || p.pin_type === "sale") convos++;
+      if (p.pin_type === "quote" || p.pin_type === "sale") quotes++;
+      if (p.pin_type === "sale") booked++;
+    }
+    return {
+      knock_to_convo: convos,
+      convo_to_quote: quotes,
+      quote_to_closed: booked,
+      doors_knocked: doors,
+      jobs_booked: booked,
+    };
+  }, [scoped]);
+
   const handlePreset = (v: string) => {
     setPreset(v);
     if (v === "today") {
