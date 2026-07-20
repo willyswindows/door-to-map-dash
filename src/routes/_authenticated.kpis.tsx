@@ -41,8 +41,9 @@ export const Route = createFileRoute("/_authenticated/kpis")({
 });
 
 type KpiKey =
-  | "knock_to_quote"
-  | "quote_to_booked"
+  | "knock_to_convo"
+  | "convo_to_quote"
+  | "quote_to_closed"
   | "doors_knocked"
   | "jobs_booked";
 
@@ -56,15 +57,22 @@ interface KpiDef {
 
 const KPI_DEFS: KpiDef[] = [
   {
-    key: "knock_to_quote",
-    label: "Doors → Quote",
-    hint: "Quotes given per door knocked",
+    key: "knock_to_convo",
+    label: "Doors → Convos",
+    hint: "Conversations per door knocked",
     format: "percent",
-    defaults: { green: 20, yellow: 10 },
+    defaults: { green: 30, yellow: 15 },
   },
   {
-    key: "quote_to_booked",
-    label: "Quote → Booked",
+    key: "convo_to_quote",
+    label: "Convos → Quotes",
+    hint: "Quotes given per conversation",
+    format: "percent",
+    defaults: { green: 50, yellow: 25 },
+  },
+  {
+    key: "quote_to_closed",
+    label: "Quotes → Closed",
     hint: "Close rate on quotes given",
     format: "percent",
     defaults: { green: 40, yellow: 25 },
@@ -221,17 +229,21 @@ function KpisPage() {
 
   const values = useMemo<Record<KpiKey, number>>(() => {
     let doors = 0;
+    let convos = 0;
     let quotes = 0;
     let booked = 0;
     for (const p of scoped) {
       // Non-flyer pins represent doors knocked
       if (p.pin_type !== "flyer") doors++;
+      // Conversations = someone answered (quote, not_interested, sale)
+      if (p.pin_type === "quote" || p.pin_type === "not_interested" || p.pin_type === "sale") convos++;
       if (p.pin_type === "quote" || p.pin_type === "sale") quotes++;
       if (p.pin_type === "sale") booked++;
     }
     return {
-      knock_to_quote: doors > 0 ? (quotes / doors) * 100 : 0,
-      quote_to_booked: quotes > 0 ? (booked / quotes) * 100 : 0,
+      knock_to_convo: doors > 0 ? (convos / doors) * 100 : 0,
+      convo_to_quote: convos > 0 ? (quotes / convos) * 100 : 0,
+      quote_to_closed: quotes > 0 ? (booked / quotes) * 100 : 0,
       doors_knocked: doors,
       jobs_booked: booked,
     };
