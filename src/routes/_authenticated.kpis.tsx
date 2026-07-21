@@ -288,7 +288,7 @@ function KpisPage() {
       setTo(todayStr());
     } else if (v === "mtd") {
       const d = new Date();
-      setFrom(new Date(d.getFullYear(), d.getMonth(), 1).toISOString().slice(0, 10));
+      setFrom(toLocalYmd(new Date(d.getFullYear(), d.getMonth(), 1)));
       setTo(todayStr());
     }
   };
