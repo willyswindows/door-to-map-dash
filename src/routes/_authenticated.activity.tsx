@@ -111,7 +111,7 @@ function ActivityPage() {
 
     for (const p of scopedForStats) {
       counts[p.pin_type] = (counts[p.pin_type] ?? 0) + 1;
-      const created = new Date(p.created_at);
+      const created = new Date(p.occurred_at);
       if (created >= todayStart) today++;
       if (created >= weekStart) week++;
     }
