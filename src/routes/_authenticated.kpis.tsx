@@ -201,10 +201,10 @@ function KpisPage() {
         const [pinsRows, profilesRes] = await Promise.all([
           fetchAllPaged<PinLite>(() =>
             supabase
-              .from("pins")
-              .select("user_id, pin_type, created_at")
-              .gte("created_at", fromIso)
-              .lte("created_at", toIso),
+              .from("pin_events")
+              .select("user_id, pin_type, occurred_at")
+              .gte("occurred_at", fromIso)
+              .lte("occurred_at", toIso),
           ),
           isAdmin
             ? supabase.from("profiles").select("id, full_name, email").eq("is_active", true)
