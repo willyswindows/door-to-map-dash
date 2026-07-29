@@ -333,27 +333,18 @@ function ActivityPage() {
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-baseline justify-between gap-2">
-                    <p className="font-semibold truncate">
-                      {pin.lead_name || cfg.label}
-                    </p>
+                    <p className="font-semibold truncate">{cfg.label}</p>
                     <span className="text-xs text-muted-foreground shrink-0">
-                      {formatDistanceToNow(new Date(pin.created_at), { addSuffix: true })}
+                      {formatDistanceToNow(new Date(pin.occurred_at), { addSuffix: true })}
                     </span>
                   </div>
-                  {pin.address && (
-                    <p className="text-sm text-muted-foreground truncate mt-0.5">
-                      {pin.address}
-                    </p>
-                  )}
                   <div className="flex items-center gap-2 mt-1.5 text-xs text-muted-foreground">
                     <span className="font-medium">{repName}</span>
                     <span>·</span>
-                    <span>{cfg.label}</span>
+                    <span>{format(new Date(pin.occurred_at), "MMM d, h:mm a")}</span>
                   </div>
-                  {pin.notes && (
-                    <p className="text-sm mt-2 text-foreground/80 line-clamp-2">{pin.notes}</p>
-                  )}
                 </div>
+
               </li>
             );
           })}
