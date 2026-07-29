@@ -9,7 +9,6 @@ import { Button } from "@/components/ui/button";
 import { format, formatDistanceToNow } from "date-fns";
 import { MapPin } from "lucide-react";
 import { toast } from "sonner";
-import type { PinRecord } from "@/components/PinSheet";
 
 export const Route = createFileRoute("/_authenticated/activity")({
   head: () => ({
@@ -163,14 +162,14 @@ function ActivityPage() {
                 Today
               </p>
               <p className="text-2xl font-bold tabular-nums mt-0.5">{stats.today}</p>
-              <p className="text-[11px] text-muted-foreground">pins logged</p>
+              <p className="text-[11px] text-muted-foreground">knocks logged</p>
             </div>
             <div className="rounded-xl border border-border bg-card p-3">
               <p className="text-[11px] uppercase tracking-wide text-muted-foreground font-medium">
                 7 days
               </p>
               <p className="text-2xl font-bold tabular-nums mt-0.5">{stats.week}</p>
-              <p className="text-[11px] text-muted-foreground">pins logged</p>
+              <p className="text-[11px] text-muted-foreground">knocks logged</p>
             </div>
             <div className="rounded-xl border border-border bg-card p-3">
               <p className="text-[11px] uppercase tracking-wide text-muted-foreground font-medium">
