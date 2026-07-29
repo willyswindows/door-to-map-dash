@@ -64,15 +64,32 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
     const type = typeOverride ?? pinType;
     setSaving(true);
     let error;
+    let pinId: string | undefined;
     if (isNew) {
-      ({ error } = await supabase.from("pins").insert({
-        latitude: lat,
-        longitude: lng,
-        user_id: user.id,
-        pin_type: type,
-      }));
+      const res = await supabase
+        .from("pins")
+        .insert({
+          latitude: lat,
+          longitude: lng,
+          user_id: user.id,
+          pin_type: type,
+        })
+        .select("id")
+        .single();
+      error = res.error;
+      pinId = res.data?.id;
     } else if (existing) {
       ({ error } = await supabase.from("pins").update({ pin_type: type }).eq("id", existing.id));
+      pinId = existing.id;
+    }
+
+    // Every save — new drop or revisit — is a distinct door interaction for KPIs.
+    if (!error && pinId) {
+      await supabase.from("pin_events").insert({
+        pin_id: pinId,
+        user_id: user.id,
+        pin_type: type,
+      });
     }
     setSaving(false);
 
