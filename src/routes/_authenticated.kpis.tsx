@@ -156,7 +156,7 @@ const BM_STORAGE_KEY = "kpi_benchmarks_v1";
 interface PinLite {
   user_id: string;
   pin_type: PinType;
-  created_at: string;
+  occurred_at: string;
 }
 interface ProfileLite {
   id: string;
