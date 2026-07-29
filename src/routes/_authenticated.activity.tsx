@@ -9,7 +9,6 @@ import { Button } from "@/components/ui/button";
 import { format, formatDistanceToNow } from "date-fns";
 import { MapPin } from "lucide-react";
 import { toast } from "sonner";
-import type { PinRecord } from "@/components/PinSheet";
 
 export const Route = createFileRoute("/_authenticated/activity")({
   head: () => ({
@@ -27,9 +26,17 @@ interface ProfileLite {
   email: string;
 }
 
+interface PinEventRecord {
+  id: string;
+  pin_id: string;
+  user_id: string;
+  pin_type: PinType;
+  occurred_at: string;
+}
+
 function ActivityPage() {
   const { user, isAdmin } = useAuth();
-  const [pins, setPins] = useState<PinRecord[]>([]);
+  const [events, setEvents] = useState<PinEventRecord[]>([]);
   const [profiles, setProfiles] = useState<ProfileLite[]>([]);
   const [loading, setLoading] = useState(true);
   const [filterType, setFilterType] = useState<"all" | PinType>("all");
@@ -40,14 +47,17 @@ function ActivityPage() {
     let active = true;
     const load = async () => {
       try {
-        const [pins, profilesRes] = await Promise.all([
-          fetchAllPaged<PinRecord>(() =>
-            supabase.from("pins").select("*").order("created_at", { ascending: false }),
+        const [eventRows, profilesRes] = await Promise.all([
+          fetchAllPaged<PinEventRecord>(() =>
+            supabase
+              .from("pin_events")
+              .select("id, pin_id, user_id, pin_type, occurred_at")
+              .order("occurred_at", { ascending: false }),
           ),
           supabase.from("profiles").select("id, full_name, email"),
         ]);
         if (!active) return;
-        setPins(pins);
+        setEvents(eventRows);
         setProfiles((profilesRes.data ?? []) as ProfileLite[]);
       } catch {
         toast.error("Failed to load activity");
@@ -64,22 +74,23 @@ function ActivityPage() {
   const profileMap = useMemo(() => new Map(profiles.map((p) => [p.id, p])), [profiles]);
 
   const filtered = useMemo(() => {
-    return pins.filter((p) => {
+    return events.filter((p) => {
       if (filterType !== "all" && p.pin_type !== filterType) return false;
       if (isAdmin && filterRep !== "all" && p.user_id !== filterRep) return false;
       if (filterScope === "mine" && p.user_id !== user?.id) return false;
       return true;
     });
-  }, [pins, filterType, filterRep, filterScope, isAdmin, user?.id]);
+  }, [events, filterType, filterRep, filterScope, isAdmin, user?.id]);
 
   // Scope used for stats — ignore the type filter so totals always make sense
   const scopedForStats = useMemo(() => {
-    return pins.filter((p) => {
+    return events.filter((p) => {
       if (isAdmin && filterRep !== "all" && p.user_id !== filterRep) return false;
       if (filterScope === "mine" && p.user_id !== user?.id) return false;
       return true;
     });
-  }, [pins, filterRep, filterScope, isAdmin, user?.id]);
+  }, [events, filterRep, filterScope, isAdmin, user?.id]);
+
 
   const stats = useMemo(() => {
     const counts: Record<PinType, number> = PIN_TYPES.reduce(
@@ -99,7 +110,7 @@ function ActivityPage() {
 
     for (const p of scopedForStats) {
       counts[p.pin_type] = (counts[p.pin_type] ?? 0) + 1;
-      const created = new Date(p.created_at);
+      const created = new Date(p.occurred_at);
       if (created >= todayStart) today++;
       if (created >= weekStart) week++;
     }
@@ -151,14 +162,14 @@ function ActivityPage() {
                 Today
               </p>
               <p className="text-2xl font-bold tabular-nums mt-0.5">{stats.today}</p>
-              <p className="text-[11px] text-muted-foreground">pins logged</p>
+              <p className="text-[11px] text-muted-foreground">knocks logged</p>
             </div>
             <div className="rounded-xl border border-border bg-card p-3">
               <p className="text-[11px] uppercase tracking-wide text-muted-foreground font-medium">
                 7 days
               </p>
               <p className="text-2xl font-bold tabular-nums mt-0.5">{stats.week}</p>
-              <p className="text-[11px] text-muted-foreground">pins logged</p>
+              <p className="text-[11px] text-muted-foreground">knocks logged</p>
             </div>
             <div className="rounded-xl border border-border bg-card p-3">
               <p className="text-[11px] uppercase tracking-wide text-muted-foreground font-medium">
@@ -321,27 +332,18 @@ function ActivityPage() {
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-baseline justify-between gap-2">
-                    <p className="font-semibold truncate">
-                      {pin.lead_name || cfg.label}
-                    </p>
+                    <p className="font-semibold truncate">{cfg.label}</p>
                     <span className="text-xs text-muted-foreground shrink-0">
-                      {formatDistanceToNow(new Date(pin.created_at), { addSuffix: true })}
+                      {formatDistanceToNow(new Date(pin.occurred_at), { addSuffix: true })}
                     </span>
                   </div>
-                  {pin.address && (
-                    <p className="text-sm text-muted-foreground truncate mt-0.5">
-                      {pin.address}
-                    </p>
-                  )}
                   <div className="flex items-center gap-2 mt-1.5 text-xs text-muted-foreground">
                     <span className="font-medium">{repName}</span>
                     <span>·</span>
-                    <span>{cfg.label}</span>
+                    <span>{format(new Date(pin.occurred_at), "MMM d, h:mm a")}</span>
                   </div>
-                  {pin.notes && (
-                    <p className="text-sm mt-2 text-foreground/80 line-clamp-2">{pin.notes}</p>
-                  )}
                 </div>
+
               </li>
             );
           })}
