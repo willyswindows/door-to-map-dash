@@ -27,9 +27,17 @@ interface ProfileLite {
   email: string;
 }
 
+interface PinEventRecord {
+  id: string;
+  pin_id: string;
+  user_id: string;
+  pin_type: PinType;
+  occurred_at: string;
+}
+
 function ActivityPage() {
   const { user, isAdmin } = useAuth();
-  const [pins, setPins] = useState<PinRecord[]>([]);
+  const [events, setEvents] = useState<PinEventRecord[]>([]);
   const [profiles, setProfiles] = useState<ProfileLite[]>([]);
   const [loading, setLoading] = useState(true);
   const [filterType, setFilterType] = useState<"all" | PinType>("all");
@@ -40,14 +48,17 @@ function ActivityPage() {
     let active = true;
     const load = async () => {
       try {
-        const [pins, profilesRes] = await Promise.all([
-          fetchAllPaged<PinRecord>(() =>
-            supabase.from("pins").select("*").order("created_at", { ascending: false }),
+        const [eventRows, profilesRes] = await Promise.all([
+          fetchAllPaged<PinEventRecord>(() =>
+            supabase
+              .from("pin_events")
+              .select("id, pin_id, user_id, pin_type, occurred_at")
+              .order("occurred_at", { ascending: false }),
           ),
           supabase.from("profiles").select("id, full_name, email"),
         ]);
         if (!active) return;
-        setPins(pins);
+        setEvents(eventRows);
         setProfiles((profilesRes.data ?? []) as ProfileLite[]);
       } catch {
         toast.error("Failed to load activity");
@@ -64,22 +75,23 @@ function ActivityPage() {
   const profileMap = useMemo(() => new Map(profiles.map((p) => [p.id, p])), [profiles]);
 
   const filtered = useMemo(() => {
-    return pins.filter((p) => {
+    return events.filter((p) => {
       if (filterType !== "all" && p.pin_type !== filterType) return false;
       if (isAdmin && filterRep !== "all" && p.user_id !== filterRep) return false;
       if (filterScope === "mine" && p.user_id !== user?.id) return false;
       return true;
     });
-  }, [pins, filterType, filterRep, filterScope, isAdmin, user?.id]);
+  }, [events, filterType, filterRep, filterScope, isAdmin, user?.id]);
 
   // Scope used for stats — ignore the type filter so totals always make sense
   const scopedForStats = useMemo(() => {
-    return pins.filter((p) => {
+    return events.filter((p) => {
       if (isAdmin && filterRep !== "all" && p.user_id !== filterRep) return false;
       if (filterScope === "mine" && p.user_id !== user?.id) return false;
       return true;
     });
-  }, [pins, filterRep, filterScope, isAdmin, user?.id]);
+  }, [events, filterRep, filterScope, isAdmin, user?.id]);
+
 
   const stats = useMemo(() => {
     const counts: Record<PinType, number> = PIN_TYPES.reduce(
