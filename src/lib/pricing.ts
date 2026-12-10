@@ -8,7 +8,7 @@ export const RATES = {
   gutterPerLinearFt: 1.75,
   roofPerSqFt: 0.4,
   houseWashPerSqFtPerStory: 0.1,
-  minimumVisit: 275,
+  minimumVisit: 275, // one-time cleans only
   gstRate: 0.05,
 } as const;
 
@@ -63,9 +63,10 @@ function line(key: string, name: string, description: string, quantity: number, 
   return { key, name, description, quantity, unitPrice, total: round(quantity * unitPrice) };
 }
 
-function finishVisit(label: string, items: LineItem[]): VisitPrice {
+function finishVisit(label: string, items: LineItem[], applyMinimum: boolean): VisitPrice {
   let subtotal = round(items.reduce((s, i) => s + i.total, 0));
-  if (subtotal > 0 && subtotal < RATES.minimumVisit) {
+  // SOP: the $275 minimum applies to one-time cleans only; plan visits can be lower.
+  if (applyMinimum && subtotal > 0 && subtotal < RATES.minimumVisit) {
     const top = round(RATES.minimumVisit - subtotal);
     items.push(line("minimum", "Minimum Charge Adjustment", `Brings visit to the $${RATES.minimumVisit} minimum`, 1, top));
     subtotal = RATES.minimumVisit;
@@ -125,11 +126,11 @@ export function priceQuote(input: QuoteInput): QuoteResult {
 
   if (!first.length) errors.push("Add at least one service.");
 
-  const firstVisit = finishVisit(plan === "one_time" ? "Clean" : "Visit 1", first);
+  const firstVisit = finishVisit(plan === "one_time" ? "Clean" : "Visit 1", first, plan === "one_time");
 
   let recurringVisit: VisitPrice | null = null;
   if (plan !== "one_time" && ext) {
-    recurringVisit = finishVisit("Each later visit", exteriorWindows(input, plan));
+    recurringVisit = finishVisit("Each later visit", exteriorWindows(input, plan), false);
   }
 
   return {
