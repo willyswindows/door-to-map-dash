@@ -11,6 +11,49 @@ export const RATES = {
   gstRate: 0.05,
 } as const;
 
+import catalog from "./jobber-catalog.json";
+
+export interface CatalogItem {
+  jobberId: string;
+  name: string;
+  description: string;
+  defaultPrice: number;
+}
+
+export const CATALOG: CatalogItem[] = catalog;
+
+function item(name: string): CatalogItem {
+  const found = CATALOG.find((c) => c.name.trim() === name);
+  if (!found) throw new Error(`Jobber catalog item not found: ${name}`);
+  return found;
+}
+
+/** Catalog items priced by the SOP rates. Every other catalog item uses its Jobber default price. */
+export const SOP_ITEMS = {
+  exterior: {
+    one_time: item("Exterior Window Cleaning - One Time Clean"),
+    bi_annual: item("Bi Annual Service Plan - Exterior Windows"),
+    quarterly: item("Quarterly Service Plan - Exterior Windows"),
+  },
+  interior: item("Interior Window Cleaning"),
+  // All gutter cleaning is $1.75/linear ft.
+  gutters: {
+    interior: item("Interior Gutter Cleaning"),
+    interior_vac: item("Interior Gutter Cleaning - Gutter Vac"),
+    exterior: item("Exterior Gutter Cleaning"),
+  },
+  roof: item("Asphalt Roof Clean"),
+  // All siding types are $0.10/sq ft/story.
+  houseWash: {
+    vinyl: item("Vinyl/Hardie Board/Painted Wood House Wash"),
+    stucco: item("Stucco House Wash"),
+    cedar: item("Cedar Shake and Stained Wood House Wash"),
+  },
+} as const;
+
+export type GutterType = keyof typeof SOP_ITEMS.gutters;
+export type SidingType = keyof typeof SOP_ITEMS.houseWash;
+
 export type PlanType = "one_time" | "bi_annual" | "quarterly";
 
 // minimumVisit is the lowest pre-GST price for any single visit on that plan.
@@ -25,13 +68,17 @@ export interface QuoteInput {
   exteriorPanes?: number;
   interiorPanes?: number;
   gutterLinearFt?: number;
+  gutterType?: GutterType;
   roofSqFt?: number;
   houseWashSqFt?: number;
   houseWashStories?: number;
+  sidingType?: SidingType;
 }
 
 export interface LineItem {
   key: string;
+  /** Jobber product/service id; null for app-generated lines like the minimum adjustment. */
+  jobberId: string | null;
   name: string;
   description: string;
   quantity: number;
@@ -59,8 +106,12 @@ export interface QuoteResult {
 const round = (n: number) => Math.round(n * 100) / 100;
 const qty = (n: number | undefined) => (n && n > 0 ? n : 0);
 
-function line(key: string, name: string, description: string, quantity: number, unitPrice: number): LineItem {
-  return { key, name, description, quantity, unitPrice, total: round(quantity * unitPrice) };
+function line(key: string, name: string, description: string, quantity: number, unitPrice: number, jobberId: string | null = null): LineItem {
+  return { key, jobberId, name, description, quantity, unitPrice, total: round(quantity * unitPrice) };
+}
+
+function catalogLine(key: string, c: CatalogItem, quantity: number, unitPrice: number): LineItem {
+  return line(key, c.name.trim(), c.description, quantity, unitPrice, c.jobberId);
 }
 
 function finishVisit(label: string, items: LineItem[], plan: PlanType): VisitPrice {
@@ -68,7 +119,12 @@ function finishVisit(label: string, items: LineItem[], plan: PlanType): VisitPri
   const minimum = PLANS[plan].minimumVisit;
   if (subtotal > 0 && subtotal < minimum) {
     const top = round(minimum - subtotal);
-    items.push(line("minimum", "Minimum Charge Adjustment", `Brings visit to the $${minimum} ${PLANS[plan].label} minimum`, 1, top));
+    const planLine = plan !== "one_time" ? items.find((i) => i.key === "exterior_windows") : undefined;
+    if (planLine) {
+      // Plans: raise the plan line's price to the minimum instead of adding a separate line.
+      planLine.unitPrice = round(planLine.unitPrice + top);
+      planLine.total = round(planLine.total + top);
+    } else items.push(line("minimum", "Minimum Charge Adjustment", `Brings visit to the $${minimum} ${PLANS[plan].label} minimum`, 1, top));
     subtotal = minimum;
   }
   const gst = round(subtotal * RATES.gstRate);
@@ -78,14 +134,11 @@ function finishVisit(label: string, items: LineItem[], plan: PlanType): VisitPri
 function exteriorWindows(input: QuoteInput, plan: PlanType): LineItem[] {
   const panes = qty(input.exteriorPanes);
   if (!panes) return [];
-  const items = [line("exterior_windows", "Exterior Window Cleaning", `${panes} panes`, panes, RATES.exteriorPerPane)];
-  const discount = PLANS[plan].discountPerVisit;
-  if (discount > 0) {
-    // Discount never takes exterior windows below $0.
-    const applied = Math.min(discount, items[0].total);
-    items.push(line(`${plan}_discount`, `${PLANS[plan].label} Discount`, "Per-visit plan discount", 1, -applied));
-  }
-  return items;
+  const c = SOP_ITEMS.exterior[plan];
+  if (plan === "one_time") return [catalogLine("exterior_windows", c, panes, RATES.exteriorPerPane)];
+  // Plans: the per-visit discount is built into the plan line's price, not shown as its own line.
+  const price = Math.max(0, round(panes * RATES.exteriorPerPane - PLANS[plan].discountPerVisit));
+  return [catalogLine("exterior_windows", c, 1, price)];
 }
 
 export function priceQuote(input: QuoteInput): QuoteResult {
@@ -103,24 +156,24 @@ export function priceQuote(input: QuoteInput): QuoteResult {
   const interior = qty(input.interiorPanes);
   if (interior) {
     const rate = ext ? RATES.interiorPerPaneWithExterior : RATES.interiorPerPaneAlone;
-    first.push(line("interior_windows", "Interior Window Cleaning", `${interior} panes`, interior, rate));
+    first.push(catalogLine("interior_windows", SOP_ITEMS.interior, interior, rate));
   }
 
   const gutterFt = qty(input.gutterLinearFt);
   if (gutterFt) {
-    first.push(line("gutters", "Gutter Cleaning", `${gutterFt} linear ft`, gutterFt, RATES.gutterPerLinearFt));
+    first.push(catalogLine("gutters", SOP_ITEMS.gutters[input.gutterType ?? "interior"], gutterFt, RATES.gutterPerLinearFt));
   }
 
   const roof = qty(input.roofSqFt);
   if (roof) {
-    first.push(line("roof", "Roof Cleaning", `${roof} sq ft (gutter cleaning included above)`, roof, RATES.roofPerSqFt));
+    first.push(catalogLine("roof", SOP_ITEMS.roof, roof, RATES.roofPerSqFt));
   }
 
   const washSqFt = qty(input.houseWashSqFt);
   const stories = qty(input.houseWashStories);
   if (washSqFt && stories) {
     first.push(
-      line("house_wash", "House Washing", `${washSqFt} sq ft, ${stories} ${stories === 1 ? "story" : "stories"}`, washSqFt, round(RATES.houseWashPerSqFtPerStory * stories)),
+      catalogLine("house_wash", SOP_ITEMS.houseWash[input.sidingType ?? "vinyl"], washSqFt, round(RATES.houseWashPerSqFtPerStory * stories)),
     );
   }
 
