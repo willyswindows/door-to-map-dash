@@ -154,6 +154,102 @@ export type Database = {
         }
         Relationships: []
       }
+      quotes: {
+        Row: {
+          address: string | null
+          annual_subtotal: number
+          closed_at: string | null
+          closed_at_door: boolean | null
+          created_at: string
+          email: string | null
+          first_name: string
+          first_visit_items: Json
+          first_visit_subtotal: number
+          id: string
+          inputs: Json
+          jobber_client_id: string | null
+          jobber_job_id: string | null
+          jobber_property_id: string | null
+          jobber_quote_id: string | null
+          last_name: string | null
+          notes: string | null
+          phone: string | null
+          pin_id: string | null
+          plan: string
+          recurring_visit_items: Json | null
+          recurring_visit_subtotal: number | null
+          scheduled_date: string | null
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          address?: string | null
+          annual_subtotal: number
+          closed_at?: string | null
+          closed_at_door?: boolean | null
+          created_at?: string
+          email?: string | null
+          first_name: string
+          first_visit_items: Json
+          first_visit_subtotal: number
+          id?: string
+          inputs: Json
+          jobber_client_id?: string | null
+          jobber_job_id?: string | null
+          jobber_property_id?: string | null
+          jobber_quote_id?: string | null
+          last_name?: string | null
+          notes?: string | null
+          phone?: string | null
+          pin_id?: string | null
+          plan: string
+          recurring_visit_items?: Json | null
+          recurring_visit_subtotal?: number | null
+          scheduled_date?: string | null
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          address?: string | null
+          annual_subtotal?: number
+          closed_at?: string | null
+          closed_at_door?: boolean | null
+          created_at?: string
+          email?: string | null
+          first_name?: string
+          first_visit_items?: Json
+          first_visit_subtotal?: number
+          id?: string
+          inputs?: Json
+          jobber_client_id?: string | null
+          jobber_job_id?: string | null
+          jobber_property_id?: string | null
+          jobber_quote_id?: string | null
+          last_name?: string | null
+          notes?: string | null
+          phone?: string | null
+          pin_id?: string | null
+          plan?: string
+          recurring_visit_items?: Json | null
+          recurring_visit_subtotal?: number | null
+          scheduled_date?: string | null
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quotes_pin_id_fkey"
+            columns: ["pin_id"]
+            isOneToOne: false
+            referencedRelation: "pins"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       shifts: {
         Row: {
           clock_in_lat: number | null

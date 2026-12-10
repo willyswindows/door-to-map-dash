@@ -22,6 +22,18 @@ export interface CatalogItem {
 
 export const CATALOG: CatalogItem[] = catalog;
 
+/** Catalog items that are priced by SOP inputs rather than picked as add-ons. */
+export function isSopItem(jobberId: string): boolean {
+  const ids = [
+    ...Object.values(SOP_ITEMS.exterior),
+    SOP_ITEMS.interior,
+    ...Object.values(SOP_ITEMS.gutters),
+    SOP_ITEMS.roof,
+    ...Object.values(SOP_ITEMS.houseWash),
+  ].map((c) => c.jobberId);
+  return ids.includes(jobberId);
+}
+
 function item(name: string): CatalogItem {
   const found = CATALOG.find((c) => c.name.trim() === name);
   if (!found) throw new Error(`Jobber catalog item not found: ${name}`);
@@ -73,6 +85,8 @@ export interface QuoteInput {
   houseWashSqFt?: number;
   houseWashStories?: number;
   sidingType?: SidingType;
+  /** Any other catalog item, at its Jobber default price. Added to the first visit only. */
+  addOns?: { jobberId: string; quantity: number }[];
 }
 
 export interface LineItem {
@@ -100,6 +114,8 @@ export interface QuoteResult {
   /** Price of each later plan visit (exterior windows only). Null for one-time cleans. */
   recurringVisit: VisitPrice | null;
   recurringVisitCount: number;
+  /** First visit + all later visits in the first year, before GST. */
+  annualSubtotal: number;
   errors: string[];
 }
 
@@ -177,6 +193,12 @@ export function priceQuote(input: QuoteInput): QuoteResult {
     );
   }
 
+  for (const a of input.addOns ?? []) {
+    const c = CATALOG.find((x) => x.jobberId === a.jobberId);
+    if (!c || !(a.quantity > 0)) continue;
+    first.push(catalogLine(`addon_${c.jobberId}`, c, a.quantity, c.defaultPrice));
+  }
+
   if (!first.length) errors.push("Add at least one service.");
 
   const firstVisit = finishVisit(plan === "one_time" ? "Clean" : "Visit 1", first, plan);
@@ -191,6 +213,7 @@ export function priceQuote(input: QuoteInput): QuoteResult {
     firstVisit,
     recurringVisit,
     recurringVisitCount: PLANS[plan].visitsPerYear - 1,
+    annualSubtotal: round(firstVisit.subtotal + (recurringVisit ? recurringVisit.subtotal * (PLANS[plan].visitsPerYear - 1) : 0)),
     errors,
   };
 }

@@ -7,7 +7,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { Trash2 } from "lucide-react";
+import { FileText, Trash2 } from "lucide-react";
+import { QuoteSheet } from "@/components/QuoteSheet";
+import { PLANS, type PlanType } from "@/lib/pricing";
 import { format } from "date-fns";
 
 export interface PinDraft {
@@ -46,6 +48,24 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
 
   const [pinType, setPinType] = useState<PinType>("flyer");
   const [saving, setSaving] = useState(false);
+  const [quoting, setQuoting] = useState(false);
+  const [quotes, setQuotes] = useState<
+    { id: string; first_name: string; last_name: string | null; plan: string; first_visit_subtotal: number; status: string; created_at: string }[]
+  >([]);
+
+  const loadQuotes = async (pinId: string) => {
+    const { data } = await supabase
+      .from("quotes")
+      .select("id, first_name, last_name, plan, first_visit_subtotal, status, created_at")
+      .eq("pin_id", pinId)
+      .order("created_at", { ascending: false });
+    setQuotes(data ?? []);
+  };
+
+  useEffect(() => {
+    setQuotes([]);
+    if (existing) void loadQuotes(existing.id);
+  }, [existing]);
 
   useEffect(() => {
     if (existing) {
@@ -192,6 +212,30 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
           )}
         </div>
 
+        {existing && canEdit && (
+          <div className="px-5 pb-4 space-y-2">
+            <Button type="button" variant="secondary" className="w-full h-11" onClick={() => setQuoting(true)}>
+              <FileText className="h-4 w-4 mr-2" />
+              Build quote
+            </Button>
+            {quotes.map((q) => (
+              <div key={q.id} className="flex items-center justify-between rounded-lg border border-border px-3 py-2 text-sm">
+                <div className="min-w-0">
+                  <div className="font-medium truncate">
+                    {q.first_name} {q.last_name ?? ""}
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    {PLANS[q.plan as PlanType]?.label ?? q.plan} · {format(new Date(q.created_at), "MMM d")} · {q.status}
+                  </div>
+                </div>
+                <div className="tabular-nums font-medium">
+                  ${Number(q.first_visit_subtotal).toFixed(2)}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
         {canEdit && !isNew && (
           <div className="px-5 py-4 border-t border-border sticky bottom-0 bg-card flex gap-2 pb-[max(env(safe-area-inset-bottom),1rem)]">
             {(isOwner || isAdmin) && (
@@ -216,6 +260,14 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
           </div>
         )}
       </SheetContent>
+      <QuoteSheet
+        pin={quoting ? existing : null}
+        onClose={() => setQuoting(false)}
+        onSaved={() => {
+          if (existing) void loadQuotes(existing.id);
+          onSaved();
+        }}
+      />
     </Sheet>
   );
 }
