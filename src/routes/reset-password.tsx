@@ -21,6 +21,10 @@ function ResetPasswordPage() {
   const navigate = useNavigate();
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
+  // Links of the form /reset-password?token_hash=…&type=recovery wait for a tap before
+  // using the one-time token, so link previews in chat or email apps can't use it up.
+  const [tokenHash, setTokenHash] = useState<string | null>(null);
+  const [verifying, setVerifying] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -50,7 +54,10 @@ function ResetPasswordPage() {
       window.history.replaceState(null, "", window.location.pathname);
     };
 
-    if (linkError) {
+    const th = query.get("token_hash");
+    if (th && query.get("type") === "recovery") {
+      setTokenHash(th);
+    } else if (linkError) {
       finish(false, linkError.replace(/\+/g, " "));
     } else if (accessToken && refreshToken) {
       supabase.auth
@@ -65,7 +72,7 @@ function ResetPasswordPage() {
       });
     }
 
-    const timeout = window.setTimeout(() => {
+    const timeout = th ? undefined : window.setTimeout(() => {
       setReady((r) => {
         if (!r) setFailed("Couldn't verify this reset link. Request a new one from the sign-in page.");
         return r;
@@ -74,9 +81,20 @@ function ResetPasswordPage() {
 
     return () => {
       sub.subscription.unsubscribe();
-      window.clearTimeout(timeout);
+      if (timeout) window.clearTimeout(timeout);
     };
   }, []);
+
+  const handleVerify = async () => {
+    if (!tokenHash) return;
+    setVerifying(true);
+    const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: "recovery" });
+    setVerifying(false);
+    window.history.replaceState(null, "", window.location.pathname);
+    setTokenHash(null);
+    if (error) setFailed(error.message);
+    else setReady(true);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -122,6 +140,10 @@ function ResetPasswordPage() {
                     Back to sign in
                   </Button>
                 </>
+              ) : tokenHash ? (
+                <Button className="w-full h-11" onClick={handleVerify} disabled={verifying}>
+                  {verifying ? "Verifying…" : "Continue to reset password"}
+                </Button>
               ) : (
                 "Verifying your reset link…"
               )}
