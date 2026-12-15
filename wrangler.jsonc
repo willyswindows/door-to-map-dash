@@ -1,6 +1,8 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "willys-field-sales",
+  "name": "door-to-map-dash",
+  // Keep variables/secrets set in the Cloudflare dashboard (e.g. GOOGLE_MAPS_API_KEY) on every deploy.
+  "keep_vars": true,
   "compatibility_date": "2025-09-24",
   "compatibility_flags": ["nodejs_compat"],
   "main": "@tanstack/react-start/server-entry",
