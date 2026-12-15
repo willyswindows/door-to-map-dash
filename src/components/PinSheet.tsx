@@ -7,7 +7,18 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { FileText, Trash2 } from "lucide-react";
+import { FileText, Send, Trash2 } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { sendChannels, sendQuoteFn } from "@/lib/jobber.functions";
 import { QuoteSheet } from "@/components/QuoteSheet";
 import { PLANS, type PlanType } from "@/lib/pricing";
 import { format } from "date-fns";
@@ -50,13 +61,53 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
   const [saving, setSaving] = useState(false);
   const [quoting, setQuoting] = useState(false);
   const [quotes, setQuotes] = useState<
-    { id: string; first_name: string; last_name: string | null; plan: string; first_visit_subtotal: number; status: string; created_at: string }[]
+    {
+      id: string;
+      first_name: string;
+      last_name: string | null;
+      phone: string | null;
+      email: string | null;
+      plan: string;
+      first_visit_subtotal: number;
+      status: string;
+      created_at: string;
+    }[]
   >([]);
+  const [sendTarget, setSendTarget] = useState<(typeof quotes)[number] | null>(null);
+  const [sending, setSending] = useState(false);
+
+  const handleSend = async () => {
+    if (!sendTarget || !existing) return;
+    setSending(true);
+    const { data: sess } = await supabase.auth.getSession();
+    const token = sess.session?.access_token;
+    if (!token) {
+      setSending(false);
+      toast.error("You're signed out. Sign in again and retry.");
+      return;
+    }
+    try {
+      const res = await sendQuoteFn({ data: { quoteId: sendTarget.id, accessToken: token } });
+      if (res.ok) {
+        toast.success(
+          `Quote sent by ${(res.channels ?? []).map((c) => (c === "sms" ? "text" : "email")).join(" and ")}`,
+        );
+        void loadQuotes(existing.id);
+      } else {
+        toast.error(res.error ?? "Couldn't send the quote.");
+      }
+    } catch {
+      toast.error("Couldn't reach the server. Check your connection and try again.");
+    } finally {
+      setSending(false);
+      setSendTarget(null);
+    }
+  };
 
   const loadQuotes = async (pinId: string) => {
     const { data } = await supabase
       .from("quotes")
-      .select("id, first_name, last_name, plan, first_visit_subtotal, status, created_at")
+      .select("id, first_name, last_name, phone, email, plan, first_visit_subtotal, status, created_at")
       .eq("pin_id", pinId)
       .order("created_at", { ascending: false });
     setQuotes(data ?? []);
@@ -225,11 +276,22 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
                     {q.first_name} {q.last_name ?? ""}
                   </div>
                   <div className="text-xs text-muted-foreground">
-                    {PLANS[q.plan as PlanType]?.label ?? q.plan} · {format(new Date(q.created_at), "MMM d")} · {q.status}
+                    {PLANS[q.plan as PlanType]?.label ?? q.plan} · {format(new Date(q.created_at), "MMM d")} ·{" "}
+                    {q.status === "draft" ? "Draft" : q.status.charAt(0).toUpperCase() + q.status.slice(1)}
                   </div>
                 </div>
-                <div className="tabular-nums font-medium">
-                  ${Number(q.first_visit_subtotal).toFixed(2)}
+                <div className="flex items-center gap-2 shrink-0">
+                  <div className="tabular-nums font-medium">
+                    ${Number(q.first_visit_subtotal).toFixed(2)}
+                  </div>
+                  {q.status === "draft" ? (
+                    <Button type="button" size="sm" className="h-8" onClick={() => setSendTarget(q)}>
+                      <Send className="h-3.5 w-3.5 mr-1" />
+                      Send
+                    </Button>
+                  ) : (
+                    <span className="text-xs font-medium text-emerald-600">Sent ✓</span>
+                  )}
                 </div>
               </div>
             ))}
@@ -260,6 +322,51 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
           </div>
         )}
       </SheetContent>
+      <AlertDialog open={sendTarget !== null} onOpenChange={(v) => !v && !sending && setSendTarget(null)}>
+        <AlertDialogContent className="z-[1200]">
+          {sendTarget && (() => {
+            const channels = sendChannels(sendTarget);
+            const how =
+              channels.length === 2 ? "text and email" : channels[0] === "sms" ? "text" : channels[0] === "email" ? "email" : null;
+            return (
+              <>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Send this quote?</AlertDialogTitle>
+                  <AlertDialogDescription asChild>
+                    <div className="space-y-1 text-sm">
+                      <div className="font-medium text-foreground">
+                        {sendTarget.first_name} {sendTarget.last_name ?? ""}
+                      </div>
+                      {sendTarget.phone && <div>Text: {sendTarget.phone}</div>}
+                      {sendTarget.email && <div>Email: {sendTarget.email}</div>}
+                      <div>
+                        Visit 1: ${Number(sendTarget.first_visit_subtotal).toFixed(2)} + GST
+                      </div>
+                      <div className="pt-1">
+                        {how
+                          ? `The customer gets the quote from Jobber by ${how}.`
+                          : "No phone or email on this quote — add one before sending."}
+                      </div>
+                    </div>
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel disabled={sending}>Cancel</AlertDialogCancel>
+                  <AlertDialogAction
+                    disabled={sending || !how}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      void handleSend();
+                    }}
+                  >
+                    {sending ? "Sending…" : "Send"}
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </>
+            );
+          })()}
+        </AlertDialogContent>
+      </AlertDialog>
       <QuoteSheet
         pin={quoting ? existing : null}
         onClose={() => setQuoting(false)}
