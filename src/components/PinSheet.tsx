@@ -69,10 +69,20 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
       email: string | null;
       plan: string;
       first_visit_subtotal: number;
+      recurring_visit_subtotal: number | null;
       status: string;
       created_at: string;
     }[]
   >([]);
+  /** Annual recurring revenue for plan quotes: plan visit price × visits per year, before GST. */
+  const arrOf = (q: { plan: string; recurring_visit_subtotal: number | null }) => {
+    const p = PLANS[q.plan as PlanType];
+    if (!p || q.plan === "one_time" || q.recurring_visit_subtotal == null) return null;
+    return Number(q.recurring_visit_subtotal) * p.visitsPerYear;
+  };
+  const fmt$ = (n: number) =>
+    n.toLocaleString("en-CA", { style: "currency", currency: "CAD", minimumFractionDigits: 2 });
+
   const [sendTarget, setSendTarget] = useState<(typeof quotes)[number] | null>(null);
   const [sending, setSending] = useState(false);
 
@@ -107,7 +117,7 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
   const loadQuotes = async (pinId: string) => {
     const { data } = await supabase
       .from("quotes")
-      .select("id, first_name, last_name, phone, email, plan, first_visit_subtotal, status, created_at")
+      .select("id, first_name, last_name, phone, email, plan, first_visit_subtotal, recurring_visit_subtotal, status, created_at")
       .eq("pin_id", pinId)
       .order("created_at", { ascending: false });
     setQuotes(data ?? []);
@@ -281,8 +291,11 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  <div className="tabular-nums font-medium">
-                    ${Number(q.first_visit_subtotal).toFixed(2)}
+                  <div className="tabular-nums text-right leading-tight">
+                    <div className="font-medium">{fmt$(Number(q.first_visit_subtotal))}</div>
+                    {arrOf(q) != null && (
+                      <div className="text-[11px] text-muted-foreground">({fmt$(arrOf(q)!)} A.R.R.)</div>
+                    )}
                   </div>
                   {q.status === "draft" ? (
                     <Button type="button" size="sm" className="h-8" onClick={() => setSendTarget(q)}>
@@ -340,7 +353,10 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
                       {sendTarget.phone && <div>Text: {sendTarget.phone}</div>}
                       {sendTarget.email && <div>Email: {sendTarget.email}</div>}
                       <div>
-                        Visit 1: ${Number(sendTarget.first_visit_subtotal).toFixed(2)} + GST
+                        Quote: {fmt$(Number(sendTarget.first_visit_subtotal))} + GST
+                        {arrOf(sendTarget) != null && (
+                          <span className="text-muted-foreground"> ({fmt$(arrOf(sendTarget)!)} A.R.R.)</span>
+                        )}
                       </div>
                       <div className="pt-1">
                         {how
