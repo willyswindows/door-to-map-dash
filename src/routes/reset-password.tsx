@@ -20,6 +20,7 @@ export const Route = createFileRoute("/reset-password")({
 function ResetPasswordPage() {
   const navigate = useNavigate();
   const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -33,13 +34,47 @@ function ResetPasswordPage() {
       }
     });
 
-    // Also check immediately in case the event already fired.
-    supabase.auth.getSession().then(({ data }) => {
-      if (data.session) setReady(true);
-    });
+    // Handle the link ourselves instead of relying only on Supabase's automatic
+    // detection, which can miss the tokens if another part of the app starts first.
+    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    const query = new URLSearchParams(window.location.search);
+    const linkError = hash.get("error_description") || query.get("error_description");
+    const accessToken = hash.get("access_token");
+    const refreshToken = hash.get("refresh_token");
+    const code = query.get("code");
+
+    const finish = (ok: boolean, message?: string) => {
+      if (ok) setReady(true);
+      else setFailed(message ?? "This reset link is invalid or has expired. Request a new one.");
+      // Remove tokens from the address bar.
+      window.history.replaceState(null, "", window.location.pathname);
+    };
+
+    if (linkError) {
+      finish(false, linkError.replace(/\+/g, " "));
+    } else if (accessToken && refreshToken) {
+      supabase.auth
+        .setSession({ access_token: accessToken, refresh_token: refreshToken })
+        .then(({ error }) => finish(!error, error?.message));
+    } else if (code) {
+      supabase.auth.exchangeCodeForSession(code).then(({ error }) => finish(!error, error?.message));
+    } else {
+      // No tokens in the link: fall back to an existing session, else give up after a few seconds.
+      supabase.auth.getSession().then(({ data }) => {
+        if (data.session) setReady(true);
+      });
+    }
+
+    const timeout = window.setTimeout(() => {
+      setReady((r) => {
+        if (!r) setFailed("Couldn't verify this reset link. Request a new one from the sign-in page.");
+        return r;
+      });
+    }, 8000);
 
     return () => {
       sub.subscription.unsubscribe();
+      window.clearTimeout(timeout);
     };
   }, []);
 
@@ -80,7 +115,16 @@ function ResetPasswordPage() {
         <div className="bg-card rounded-2xl shadow-lg border border-border p-6">
           {!ready ? (
             <div className="text-center text-sm text-muted-foreground py-6">
-              Verifying your reset link…
+              {failed ? (
+                <>
+                  <p className="text-destructive">{failed}</p>
+                  <Button variant="outline" className="mt-4" onClick={() => navigate({ to: "/auth" })}>
+                    Back to sign in
+                  </Button>
+                </>
+              ) : (
+                "Verifying your reset link…"
+              )}
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
