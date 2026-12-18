@@ -19,6 +19,7 @@ import { Route as AuthenticatedProfileRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedTeamRouteImport } from './routes/_authenticated.team'
 import { Route as AuthenticatedZonesRouteImport } from './routes/_authenticated.zones'
 import { Route as AuthenticatedTimesheetUserIdRouteImport } from './routes/_authenticated.timesheet.$userId'
+import { Route as ApiJobberCallbackRouteImport } from './routes/api.jobber.callback'
 
 const AuthenticatedRoute = AuthenticatedRouteImport.update({
   id: '/_authenticated',
@@ -70,6 +71,11 @@ const AuthenticatedTimesheetUserIdRoute =
     path: '/timesheet/$userId',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
+const ApiJobberCallbackRoute = ApiJobberCallbackRouteImport.update({
+  id: '/api/jobber/callback',
+  path: '/api/jobber/callback',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
@@ -81,6 +87,7 @@ export interface FileRoutesByFullPath {
   '/team': typeof AuthenticatedTeamRoute
   '/zones': typeof AuthenticatedZonesRoute
   '/timesheet/$userId': typeof AuthenticatedTimesheetUserIdRoute
+  '/api/jobber/callback': typeof ApiJobberCallbackRoute
 }
 export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
@@ -92,6 +99,7 @@ export interface FileRoutesByTo {
   '/zones': typeof AuthenticatedZonesRoute
   '/': typeof AuthenticatedIndexRoute
   '/timesheet/$userId': typeof AuthenticatedTimesheetUserIdRoute
+  '/api/jobber/callback': typeof ApiJobberCallbackRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -105,6 +113,7 @@ export interface FileRoutesById {
   '/_authenticated/zones': typeof AuthenticatedZonesRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/_authenticated/timesheet/$userId': typeof AuthenticatedTimesheetUserIdRoute
+  '/api/jobber/callback': typeof ApiJobberCallbackRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -118,6 +127,7 @@ export interface FileRouteTypes {
     | '/team'
     | '/zones'
     | '/timesheet/$userId'
+    | '/api/jobber/callback'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/auth'
@@ -129,6 +139,7 @@ export interface FileRouteTypes {
     | '/zones'
     | '/'
     | '/timesheet/$userId'
+    | '/api/jobber/callback'
   id:
     | '__root__'
     | '/_authenticated'
@@ -141,12 +152,14 @@ export interface FileRouteTypes {
     | '/_authenticated/zones'
     | '/_authenticated/'
     | '/_authenticated/timesheet/$userId'
+    | '/api/jobber/callback'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   AuthenticatedRoute: typeof AuthenticatedRouteWithChildren
   AuthRoute: typeof AuthRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
+  ApiJobberCallbackRoute: typeof ApiJobberCallbackRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -221,6 +234,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedTimesheetUserIdRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/api/jobber/callback': {
+      id: '/api/jobber/callback'
+      path: '/api/jobber/callback'
+      fullPath: '/api/jobber/callback'
+      preLoaderRoute: typeof ApiJobberCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -252,6 +272,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRoute: AuthenticatedRouteWithChildren,
   AuthRoute: AuthRoute,
   ResetPasswordRoute: ResetPasswordRoute,
+  ApiJobberCallbackRoute: ApiJobberCallbackRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

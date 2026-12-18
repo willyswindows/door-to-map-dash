@@ -50,6 +50,59 @@ export type Database = {
           },
         ]
       }
+      jobber_connection: {
+        Row: {
+          access_token: string
+          account_name: string | null
+          connected_at: string
+          connected_by: string | null
+          expires_at: string
+          id: number
+          refresh_token: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          access_token: string
+          account_name?: string | null
+          connected_at?: string
+          connected_by?: string | null
+          expires_at: string
+          id?: number
+          refresh_token: string
+          updated_at?: string
+        }
+        Update: {
+          access_token?: string
+          account_name?: string | null
+          connected_at?: string
+          connected_by?: string | null
+          expires_at?: string
+          id?: number
+          refresh_token?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      jobber_oauth_states: {
+        Row: {
+          created_at: string
+          state: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          state: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          state?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       pin_events: {
         Row: {
           created_at: string
@@ -128,6 +181,7 @@ export type Database = {
       }
       profiles: {
         Row: {
+          jobber_user_id: string | null
           created_at: string
           email: string
           full_name: string | null
@@ -137,6 +191,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          jobber_user_id?: string | null
           created_at?: string
           email: string
           full_name?: string | null
@@ -145,6 +200,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          jobber_user_id?: string | null
           created_at?: string
           email?: string
           full_name?: string | null
@@ -393,6 +449,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      jobber_status: {
+        Args: never
+        Returns: {
+          account_name: string | null
+          connected: boolean
+          connected_at: string
+        }[]
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]

@@ -1,5 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { startJobberConnectFn } from "@/lib/jobber.functions";
 import { useAuth, ROLE_LABELS } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -22,7 +23,7 @@ const INTEGRATIONS: Integration[] = [
   {
     id: "jobber",
     name: "Jobber",
-    description: "Sync sales and quotes to Jobber as jobs and clients.",
+    description: "Send quotes from the app into Jobber as clients and quotes.",
     icon: Briefcase,
     iconBg: "#1a73e8",
   },
@@ -50,6 +51,40 @@ function ProfilePage() {
   const navigate = useNavigate();
   const [fullName, setFullName] = useState(profile?.full_name ?? "");
   const [saving, setSaving] = useState(false);
+  const [jobber, setJobber] = useState<{ connected: boolean; account_name: string | null } | null>(null);
+  const [connecting, setConnecting] = useState(false);
+
+  // Admins see whether Jobber is connected; also show the result after returning from Jobber.
+  useEffect(() => {
+    if (!isAdmin) return;
+    void supabase.rpc("jobber_status").then(({ data }) => {
+      const row = Array.isArray(data) ? data[0] : null;
+      setJobber(row ? { connected: true, account_name: row.account_name } : { connected: false, account_name: null });
+    });
+    const params = new URLSearchParams(window.location.search);
+    const result = params.get("jobber");
+    if (result === "connected") toast.success("Jobber connected");
+    else if (result === "error") toast.error(params.get("message") || "Couldn't connect Jobber");
+    if (result) window.history.replaceState(null, "", window.location.pathname);
+  }, [isAdmin]);
+
+  const connectJobber = async () => {
+    setConnecting(true);
+    const { data: sess } = await supabase.auth.getSession();
+    const token = sess.session?.access_token;
+    if (!token) {
+      setConnecting(false);
+      toast.error("You're signed out. Sign in again and retry.");
+      return;
+    }
+    const res = await startJobberConnectFn({ data: { accessToken: token, origin: window.location.origin } });
+    if (res.ok && res.url) {
+      window.location.href = res.url;
+    } else {
+      setConnecting(false);
+      toast.error(res.error ?? "Couldn't start the Jobber connection");
+    }
+  };
 
   const handleReplayTour = async () => {
     await navigate({ to: "/" });
@@ -129,8 +164,9 @@ function ProfilePage() {
           </h2>
         </div>
         <div className="bg-card border border-border rounded-2xl divide-y divide-border overflow-hidden">
-          {INTEGRATIONS.map((it) => {
+          {INTEGRATIONS.filter((it) => it.id !== "jobber" || isAdmin).map((it) => {
             const Icon = it.icon;
+            const isJobber = it.id === "jobber";
             return (
               <div key={it.id} className="flex items-center gap-3 p-4">
                 <div
@@ -142,22 +178,28 @@ function ProfilePage() {
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
                     <p className="font-semibold truncate">{it.name}</p>
-                    <Badge variant="secondary" className="text-[10px] py-0 px-1.5 font-medium">
-                      Coming soon
-                    </Badge>
+                    {isJobber && jobber?.connected ? (
+                      <Badge className="text-[10px] py-0 px-1.5 font-medium bg-emerald-600">Connected</Badge>
+                    ) : !isJobber ? (
+                      <Badge variant="secondary" className="text-[10px] py-0 px-1.5 font-medium">
+                        Coming soon
+                      </Badge>
+                    ) : null}
                   </div>
                   <p className="text-xs text-muted-foreground line-clamp-2 mt-0.5">
-                    {it.description}
+                    {isJobber && jobber?.connected && jobber.account_name
+                      ? `Connected to ${jobber.account_name}`
+                      : it.description}
                   </p>
                 </div>
                 <Button
                   size="sm"
                   variant="outline"
-                  disabled
+                  disabled={!isJobber || connecting}
                   className="shrink-0 h-9"
-                  onClick={() => toast.message(`${it.name} integration coming soon`)}
+                  onClick={() => (isJobber ? void connectJobber() : toast.message(`${it.name} integration coming soon`))}
                 >
-                  Connect
+                  {isJobber ? (connecting ? "Opening…" : jobber?.connected ? "Reconnect" : "Connect") : "Connect"}
                 </Button>
               </div>
             );
