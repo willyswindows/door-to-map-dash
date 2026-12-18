@@ -13,6 +13,16 @@ export const Route = createFileRoute("/api/jobber/probe")({
           const { user } = await requireUser(token);
           if (!(await isAdmin(user.id))) return new Response("Forbidden", { status: 403 });
 
+          const typeNames = new URL(request.url).searchParams.get("types");
+          if (typeNames) {
+            const out: Record<string, unknown> = {};
+            for (const n of typeNames.split(",").filter((x) => /^[A-Za-z_]+$/.test(x))) {
+              const t = await jobberGql<any>(`{ t: __type(name: "${n}") { kind enumValues { name } inputFields { name type { name kind ofType { name kind ofType { name kind ofType { name } } } } } } }`);
+              out[n] = t.t;
+            }
+            return Response.json(out);
+          }
+
           const schema = await jobberGql<any>(`{
             __schema { mutationType { fields { name args { name type { name kind ofType { name kind } } } } } }
             quoteCreateAttributes: __type(name: "QuoteCreateAttributes") { inputFields { name type { name kind ofType { name kind ofType { name } } } } }
