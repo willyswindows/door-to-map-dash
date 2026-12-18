@@ -339,7 +339,13 @@ export function QuoteSheet({ pin, onClose, onSaved }: QuoteSheetProps) {
           {/* House wash */}
           <section className="space-y-2">
             <h3 className="text-sm font-semibold">House wash</h3>
-            <NumberField label="House size" value={washSqFt} onChange={setWashSqFt} suffix="sq ft" />
+            <NumberField
+              label="House size"
+              value={washSqFt}
+              onChange={setWashSqFt}
+              suffix="sq ft"
+              hint="Includes an exterior window clean at $7/pane — enter exterior panes above."
+            />
             <Label className="text-xs">Stories</Label>
             <ChoiceRow
               value={stories}

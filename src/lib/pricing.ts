@@ -3,6 +3,8 @@
 
 export const RATES = {
   exteriorPerPane: 9,
+  /** Exterior windows bundled into a house wash are charged at the old $7 rate. */
+  exteriorPerPaneWithHouseWash: 7,
   interiorPerPaneWithExterior: 5.5,
   interiorPerPaneAlone: 9,
   gutterPerLinearFt: 1.75,
@@ -147,13 +149,15 @@ function finishVisit(label: string, items: LineItem[], plan: PlanType): VisitPri
   return { label, lineItems: items, subtotal, gst, total: round(subtotal + gst) };
 }
 
-function exteriorWindows(input: QuoteInput, plan: PlanType): LineItem[] {
+function exteriorWindows(input: QuoteInput, plan: PlanType, withHouseWash = false): LineItem[] {
   const panes = qty(input.exteriorPanes);
   if (!panes) return [];
   const c = SOP_ITEMS.exterior[plan];
-  if (plan === "one_time") return [catalogLine("exterior_windows", c, panes, RATES.exteriorPerPane)];
+  // A house wash includes an exterior window clean at $7/pane (only on the visit the wash happens).
+  const rate = withHouseWash ? RATES.exteriorPerPaneWithHouseWash : RATES.exteriorPerPane;
+  if (plan === "one_time") return [catalogLine("exterior_windows", c, panes, rate)];
   // Plans: the per-visit discount is built into the plan line's price, not shown as its own line.
-  const price = Math.max(0, round(panes * RATES.exteriorPerPane - PLANS[plan].discountPerVisit));
+  const price = Math.max(0, round(panes * rate - PLANS[plan].discountPerVisit));
   return [catalogLine("exterior_windows", c, 1, price)];
 }
 
@@ -167,7 +171,10 @@ export function priceQuote(input: QuoteInput): QuoteResult {
     errors.push("Roof cleaning includes gutter cleaning — enter the gutter linear footage.");
   if (qty(input.houseWashSqFt) && !qty(input.houseWashStories)) errors.push("Enter the number of stories for house washing.");
 
-  const first: LineItem[] = [...exteriorWindows(input, plan)];
+  const washing = qty(input.houseWashSqFt) > 0;
+  if (washing && !ext) errors.push("House washing includes an exterior window clean — enter the exterior pane count.");
+
+  const first: LineItem[] = [...exteriorWindows(input, plan, washing)];
 
   const interior = qty(input.interiorPanes);
   if (interior) {
