@@ -17,7 +17,7 @@ export const Route = createFileRoute("/api/jobber/probe")({
           if (typeNames) {
             const out: Record<string, unknown> = {};
             for (const n of typeNames.split(",").filter((x) => /^[A-Za-z_]+$/.test(x))) {
-              const t = await jobberGql<any>(`{ t: __type(name: "${n}") { kind enumValues { name } inputFields { name type { name kind ofType { name kind ofType { name kind ofType { name } } } } } } }`);
+              const t = await jobberGql<any>(`{ t: __type(name: "${n}") { kind enumValues { name } fields { name args { name } type { name kind ofType { name kind ofType { name } } } } inputFields { name type { name kind ofType { name kind ofType { name kind ofType { name } } } } } } }`);
               out[n] = t.t;
             }
             return Response.json(out);
