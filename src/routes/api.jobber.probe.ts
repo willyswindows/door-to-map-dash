@@ -28,6 +28,20 @@ export const Route = createFileRoute("/api/jobber/probe")({
           const users = await jobberGql<any>(`{ users(first: 50) { nodes { id name { full } email { raw } isAccountOwner isAccountAdmin status } } }`).catch(
             (e) => ({ error: String(e) }),
           );
+          const extraTypes = await jobberGql<any>(`{
+            qca: __type(name: "QuoteCreateAttributes") { inputFields { name type { name kind ofType { name kind } } } }
+          }`);
+          const enumNames: string[] = [];
+          for (const f of extraTypes.qca.inputFields as any[]) {
+            if (["transitionQuoteTo", "clientViewOptions"].includes(f.name)) {
+              enumNames.push(f.type.name || f.type.ofType?.name);
+            }
+          }
+          const enums: Record<string, unknown> = {};
+          for (const n of enumNames.filter(Boolean)) {
+            enums[n] = await jobberGql<any>(`{ t: __type(name: "${n}") { kind enumValues { name description } inputFields { name type { name kind ofType { name } } } } }`);
+          }
+          const sourceAttr = await jobberGql<any>(`{ t: __type(name: "ClientCreateInput") { inputFields { name type { name kind ofType { name } } } } }`);
           const account = await jobberGql<any>(`{ account { id name } }`).catch((e) => ({ error: String(e) }));
 
           return Response.json({
@@ -39,6 +53,8 @@ export const Route = createFileRoute("/api/jobber/probe")({
             clientCreateInput: schema.clientCreateInput?.inputFields?.map((f: any) => f.name),
             users,
             account,
+            enums,
+            clientInputTypes: sourceAttr,
           });
         } catch (e) {
           return Response.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 });
