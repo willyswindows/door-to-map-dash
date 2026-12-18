@@ -20,6 +20,8 @@ import {
 } from "@/lib/pricing";
 import type { PinRecord } from "@/components/PinSheet";
 import { cn } from "@/lib/utils";
+import { isEmailFormatValid, normalizeEmail, suggestEmail } from "@/lib/email-check";
+import { checkEmailDomainFn } from "@/lib/email.functions";
 import { toast } from "sonner";
 import { Minus, Plus, Search, X } from "lucide-react";
 
@@ -163,6 +165,31 @@ export function QuoteSheet({ pin, onClose, onSaved }: QuoteSheetProps) {
   const [addOnSearch, setAddOnSearch] = useState("");
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
+  const [emailProblem, setEmailProblem] = useState<string | null>(null);
+  const [checkingEmail, setCheckingEmail] = useState(false);
+  const emailSuggestion = email.trim() ? suggestEmail(email) : null;
+
+  const phoneDigits = phone.replace(/\D/g, "");
+  const phoneProblem =
+    phone.trim() && !(phoneDigits.length === 10 || (phoneDigits.length === 11 && phoneDigits.startsWith("1")))
+      ? "Phone number should be 10 digits."
+      : null;
+
+  /** Returns an error message if the email can't receive mail, otherwise null. */
+  const verifyEmail = async (value: string): Promise<string | null> => {
+    const v = normalizeEmail(value);
+    if (!v) return null;
+    if (!isEmailFormatValid(v)) return "That email isn't complete — check it with the customer.";
+    setCheckingEmail(true);
+    try {
+      const res = await checkEmailDomainFn({ data: { email: v } });
+      return res.deliverable === false ? `${res.reason ?? "That email can't receive mail."} Check it with the customer.` : null;
+    } catch {
+      return null; // offline or DNS hiccup: don't block the rep
+    } finally {
+      setCheckingEmail(false);
+    }
+  };
 
   // Reset the form each time a new pin is opened, and prefill the address.
   useEffect(() => {
@@ -184,6 +211,7 @@ export function QuoteSheet({ pin, onClose, onSaved }: QuoteSheetProps) {
     setAddOns([]);
     setAddOnSearch("");
     setNotes("");
+    setEmailProblem(null);
     if (!pin.address) {
       void reverseGeocode(pin.latitude, pin.longitude).then((a) => a && setAddress(a));
     }
@@ -235,6 +263,16 @@ export function QuoteSheet({ pin, onClose, onSaved }: QuoteSheetProps) {
       toast.error(result.errors[0]);
       return;
     }
+    if (phoneProblem) {
+      toast.error(phoneProblem);
+      return;
+    }
+    const emailErr = await verifyEmail(email);
+    setEmailProblem(emailErr);
+    if (emailErr) {
+      toast.error(emailErr);
+      return;
+    }
     setSaving(true);
     const { error } = await supabase.from("quotes").insert({
       pin_id: pin.id,
@@ -242,7 +280,7 @@ export function QuoteSheet({ pin, onClose, onSaved }: QuoteSheetProps) {
       first_name: firstName.trim(),
       last_name: lastName.trim() || null,
       phone: phone.trim() || null,
-      email: email.trim() || null,
+      email: normalizeEmail(email) || null,
       address: address.trim() || null,
       plan,
       inputs: input as unknown as never,
@@ -289,7 +327,35 @@ export function QuoteSheet({ pin, onClose, onSaved }: QuoteSheetProps) {
               <Input className="h-11" placeholder="Last name" value={lastName} onChange={(e) => setLastName(e.target.value)} />
             </div>
             <Input className="h-11" type="tel" inputMode="tel" placeholder="Phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
-            <Input className="h-11" type="email" inputMode="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            {phoneProblem && <p className="text-xs text-destructive -mt-1">{phoneProblem}</p>}
+            <Input
+              className={cn("h-11", emailProblem && "border-destructive")}
+              type="email"
+              inputMode="email"
+              autoCapitalize="none"
+              autoCorrect="off"
+              placeholder="Email"
+              value={email}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                setEmailProblem(null);
+              }}
+              onBlur={() => void verifyEmail(email).then(setEmailProblem)}
+            />
+            {emailSuggestion && (
+              <button
+                type="button"
+                className="w-full text-left text-xs rounded-md bg-amber-100 text-amber-900 px-3 py-2 -mt-1"
+                onClick={() => {
+                  setEmail(emailSuggestion);
+                  setEmailProblem(null);
+                }}
+              >
+                Did you mean <span className="font-semibold">{emailSuggestion}</span>? Tap to fix.
+              </button>
+            )}
+            {checkingEmail && <p className="text-xs text-muted-foreground -mt-1">Checking email…</p>}
+            {emailProblem && <p className="text-xs text-destructive -mt-1">{emailProblem}</p>}
             <Input className="h-11" placeholder="Address" value={address} onChange={(e) => setAddress(e.target.value)} />
           </section>
 
