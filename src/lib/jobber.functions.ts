@@ -352,4 +352,3 @@ export const sendQuoteFn = createServerFn({ method: "POST" })
     return { quoteId: v.quoteId, accessToken: v.accessToken };
   })
   .handler(async ({ data }): Promise<SendQuoteResult> => performSend(data));
-  });
