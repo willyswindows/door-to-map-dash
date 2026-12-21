@@ -201,15 +201,8 @@ async function sendQuoText(to: string, content: string) {
   if (!res.ok) throw new Error(`Quo text failed (${res.status}): ${(await res.text()).slice(0, 200)}`);
 }
 
-export const sendQuoteFn = createServerFn({ method: "POST" })
-  .inputValidator((input: unknown): SendQuoteInput => {
-    const v = input as Partial<SendQuoteInput>;
-    if (typeof v?.quoteId !== "string" || typeof v?.accessToken !== "string") {
-      throw new Error("quoteId and accessToken required");
-    }
-    return { quoteId: v.quoteId, accessToken: v.accessToken };
-  })
-  .handler(async ({ data }): Promise<SendQuoteResult> => {
+/** Shared send logic (used by the Send button, and by the admin test hook). */
+export async function performSend(data: SendQuoteInput): Promise<SendQuoteResult> {
     let db;
     try {
       ({ db } = await requireUser(data.accessToken));
@@ -348,4 +341,15 @@ export const sendQuoteFn = createServerFn({ method: "POST" })
       jobberQuoteId: jobberQuoteId ?? undefined,
       ...(failures.length ? { error: failures.join(" | ") } : {}),
     };
+}
+
+export const sendQuoteFn = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown): SendQuoteInput => {
+    const v = input as Partial<SendQuoteInput>;
+    if (typeof v?.quoteId !== "string" || typeof v?.accessToken !== "string") {
+      throw new Error("quoteId and accessToken required");
+    }
+    return { quoteId: v.quoteId, accessToken: v.accessToken };
+  })
+  .handler(async ({ data }): Promise<SendQuoteResult> => performSend(data));
   });
