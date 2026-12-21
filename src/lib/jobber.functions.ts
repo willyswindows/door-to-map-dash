@@ -139,35 +139,46 @@ async function findOrCreateClient(q: {
   const email = q.email?.trim().toLowerCase() || null;
   const address = q.address ? parseAddress(q.address) : null;
 
-  // Reuse an existing Jobber client with the same email or phone, so we don't create duplicates.
-  for (const term of [email, phone?.slice(2)].filter(Boolean) as string[]) {
-    const found = await jobberGql<any>(
-      `query($term: String) { clients(searchTerm: $term, first: 5) { nodes {
-        id emails { address } phones { number }
-        clientProperties { nodes { id address { street1 } } }
-      } } }`,
-      { term },
-    );
-    const match = (found.clients?.nodes ?? []).find(
-      (c: any) =>
-        (email && c.emails?.some((e: any) => e.address?.toLowerCase() === email)) ||
-        (phone && c.phones?.some((p: any) => p.number?.replace(/\D/g, "").endsWith(phone.slice(2)))),
-    );
-    if (match) {
-      let propertyId: string | null =
-        (match.clientProperties?.nodes ?? []).find((p: any) => address && sameStreet(p.address?.street1, address.street1))?.id ?? null;
-      if (!propertyId && address) {
-        const created = await jobberGql<any>(
-          `mutation($clientId: EncodedId!, $input: PropertyCreateInput!) {
-            propertyCreate(clientId: $clientId, input: $input) { properties { id } userErrors { message } }
-          }`,
-          { clientId: match.id, input: { properties: [{ address }] } },
-        );
-        const errs = created.propertyCreate?.userErrors ?? [];
-        if (errs.length) throw new Error(`Jobber property: ${errs.map((e: any) => e.message).join("; ")}`);
-        propertyId = created.propertyCreate.properties?.[0]?.id ?? null;
+  // Reuse an existing Jobber client only when it is clearly the same person: same first AND last name,
+  // plus a matching email or phone. Our own addresses/numbers never count as a match.
+  const ownEmail = (e: string) => e.toLowerCase().endsWith("@willyswindows.ca");
+  const ownPhones = ["7782007927", "7787694491", "2362335767"];
+  const matchEmail = email && !ownEmail(email) ? email : null;
+  const matchPhone = phone && !ownPhones.includes(phone.slice(2)) ? phone : null;
+  const norm = (v?: string | null) => (v ?? "").trim().toLowerCase();
+
+  if (q.last_name?.trim()) {
+    for (const term of [matchEmail, matchPhone?.slice(2)].filter(Boolean) as string[]) {
+      const found = await jobberGql<any>(
+        `query($term: String) { clients(searchTerm: $term, first: 5) { nodes {
+          id firstName lastName emails { address } phones { number }
+          clientProperties { nodes { id address { street1 } } }
+        } } }`,
+        { term },
+      );
+      const match = (found.clients?.nodes ?? []).find(
+        (c: any) =>
+          norm(c.firstName) === norm(q.first_name) &&
+          norm(c.lastName) === norm(q.last_name) &&
+          ((matchEmail && c.emails?.some((e: any) => norm(e.address) === matchEmail)) ||
+            (matchPhone && c.phones?.some((p: any) => p.number?.replace(/\D/g, "").endsWith(matchPhone.slice(2))))),
+      );
+      if (match) {
+        let propertyId: string | null =
+          (match.clientProperties?.nodes ?? []).find((p: any) => address && sameStreet(p.address?.street1, address.street1))?.id ?? null;
+        if (!propertyId && address) {
+          const created = await jobberGql<any>(
+            `mutation($clientId: EncodedId!, $input: PropertyCreateInput!) {
+              propertyCreate(clientId: $clientId, input: $input) { properties { id } userErrors { message } }
+            }`,
+            { clientId: match.id, input: { properties: [{ address }] } },
+          );
+          const errs = created.propertyCreate?.userErrors ?? [];
+          if (errs.length) throw new Error(`Jobber property: ${errs.map((e: any) => e.message).join("; ")}`);
+          propertyId = created.propertyCreate.properties?.[0]?.id ?? null;
+        }
+        return { clientId: match.id as string, propertyId, existing: true };
       }
-      return { clientId: match.id as string, propertyId, existing: true };
     }
   }
 
