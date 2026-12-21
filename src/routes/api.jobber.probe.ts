@@ -17,6 +17,9 @@ export const Route = createFileRoute("/api/jobber/probe")({
           const sendId = new URL(request.url).searchParams.get("send");
           if (sendId) return Response.json(await performSend({ quoteId: sendId, accessToken: token }));
 
+          const gql = new URL(request.url).searchParams.get("gql");
+          if (gql) return Response.json(await jobberGql<any>(gql).catch((e) => ({ error: String(e) })));
+
           const typeNames = new URL(request.url).searchParams.get("types");
           if (typeNames) {
             const out: Record<string, unknown> = {};
