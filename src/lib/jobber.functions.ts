@@ -1,5 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { JOBBER_AUTHORIZE_URL, JOBBER_CLIENT_ID, adminDb, isAdmin, jobberGql, requireUser } from "@/lib/jobber.server";
+import { GOOGLE_AUTHORIZE_URL, GOOGLE_SCOPES, googleClientId, sendGmail } from "@/lib/google.server";
+import { quoteEmail } from "@/lib/quote-email";
+import { PLANS, type PlanType } from "@/lib/pricing";
 
 export type SendChannel = "sms" | "email";
 
@@ -48,6 +51,37 @@ export const startJobberConnectFn = createServerFn({ method: "POST" })
       url.searchParams.set("response_type", "code");
       url.searchParams.set("client_id", JOBBER_CLIENT_ID);
       url.searchParams.set("redirect_uri", `${new URL(data.origin).origin}/api/jobber/callback`);
+      url.searchParams.set("state", state);
+      return { ok: true, url: url.toString() };
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : "Couldn't start the connection." };
+    }
+  });
+
+/** Admin-only: returns Google's approval page URL for connecting the sending mailbox (sales@). */
+export const startGoogleConnectFn = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown): { accessToken: string; origin: string } => {
+    const v = input as { accessToken?: unknown; origin?: unknown };
+    if (typeof v?.accessToken !== "string" || typeof v?.origin !== "string") throw new Error("Bad request");
+    return { accessToken: v.accessToken, origin: v.origin };
+  })
+  .handler(async ({ data }): Promise<{ ok: boolean; url?: string; error?: string }> => {
+    try {
+      const { user } = await requireUser(data.accessToken);
+      if (!(await isAdmin(user.id))) return { ok: false, error: "Only admins can connect Google." };
+      const state = crypto.randomUUID() + crypto.randomUUID().replace(/-/g, "");
+      const db = adminDb();
+      await db.from("jobber_oauth_states").delete().lt("created_at", new Date(Date.now() - 15 * 60 * 1000).toISOString());
+      const { error } = await db.from("jobber_oauth_states").insert({ state, user_id: user.id, provider: "google" });
+      if (error) return { ok: false, error: `Couldn't start the connection: ${error.message}` };
+      const url = new URL(GOOGLE_AUTHORIZE_URL);
+      url.searchParams.set("client_id", googleClientId());
+      url.searchParams.set("redirect_uri", `${new URL(data.origin).origin}/api/google/callback`);
+      url.searchParams.set("response_type", "code");
+      url.searchParams.set("scope", GOOGLE_SCOPES);
+      url.searchParams.set("access_type", "offline");
+      url.searchParams.set("prompt", "consent select_account");
+      url.searchParams.set("login_hint", "sales@willyswindows.ca");
       url.searchParams.set("state", state);
       return { ok: true, url: url.toString() };
     } catch (e) {
@@ -186,23 +220,22 @@ export const sendQuoteFn = createServerFn({ method: "POST" })
     // RLS: reps can only read their own quotes; admins can read all.
     const { data: quote, error } = await db.from("quotes").select("*").eq("id", data.quoteId).maybeSingle();
     if (error || !quote) return { ok: false, error: "Quote not found." };
-    if (quote.status !== "draft") return { ok: false, error: "This quote has already been sent." };
+    if (quote.status === "sent" && !quote.send_error) return { ok: false, error: "This quote has already been sent." };
 
-    const channels = sendChannels(quote);
-    const phone = quote.phone ? toE164(quote.phone) : null;
-    if (quote.phone && !phone) return { ok: false, error: "That phone number doesn't look right. Fix it and try again." };
-    if (!phone) {
-      // Texting is the only delivery wired up so far; email needs an email sender first.
-      return { ok: false, error: "Add the customer's phone number. Sending by email only isn't set up yet." };
-    }
+    // Only use what the rep collected: phone → text, email → email, both → both. Never try a blank one.
+    const phone = quote.phone?.trim() ? toE164(quote.phone) : null;
+    if (quote.phone?.trim() && !phone) return { ok: false, error: "That phone number doesn't look right. Fix it and try again." };
+    const email = quote.email?.trim().toLowerCase() || null;
+    if (!phone && !email) return { ok: false, error: "Add the customer's phone or email before sending." };
 
     const { data: rep } = await adminDb().from("profiles").select("full_name, email").eq("id", quote.user_id).maybeSingle();
     const repName = rep?.full_name || rep?.email || "a Willy's rep";
+    const repFirst = repName.split(/\s+/)[0];
 
+    // 1) Jobber: client, property, quote marked as sent (skipped if a previous attempt got this far).
+    let jobberQuoteId = quote.jobber_quote_id;
+    let link: string | null = quote.jobber_quote_url ?? null;
     try {
-      // 1) Jobber: client, property, quote marked as sent (skipped if a previous attempt got this far).
-      let jobberQuoteId = quote.jobber_quote_id;
-      let clientHubUri: string | null = null;
       if (!jobberQuoteId) {
         const { clientId, propertyId } = await findOrCreateClient(quote);
         const items = (quote.first_visit_items as any[]).map((li) => ({
@@ -217,7 +250,7 @@ export const sendQuoteFn = createServerFn({ method: "POST" })
         const created = await jobberGql<any>(
           `mutation($attributes: QuoteCreateAttributes!) {
             quoteCreate(attributes: $attributes) {
-              quote { id quoteNumber clientHubUri quoteStatus amounts { total } }
+              quote { id quoteNumber clientHubUri quoteStatus }
               userErrors { message path }
             }
           }`,
@@ -235,11 +268,11 @@ export const sendQuoteFn = createServerFn({ method: "POST" })
         const errs = created.quoteCreate?.userErrors ?? [];
         if (errs.length) throw new Error(`Jobber quote: ${errs.map((e: any) => e.message).join("; ")}`);
         jobberQuoteId = created.quoteCreate.quote.id as string;
-        clientHubUri = created.quoteCreate.quote.clientHubUri ?? null;
+        link = created.quoteCreate.quote.clientHubUri ?? null;
 
         await adminDb()
           .from("quotes")
-          .update({ jobber_client_id: clientId, jobber_property_id: propertyId, jobber_quote_id: jobberQuoteId })
+          .update({ jobber_client_id: clientId, jobber_property_id: propertyId, jobber_quote_id: jobberQuoteId, jobber_quote_url: link })
           .eq("id", quote.id);
 
         // Internal note so the office can see which rep sold it (not shown to the customer).
@@ -250,28 +283,69 @@ export const sendQuoteFn = createServerFn({ method: "POST" })
           { quoteId: jobberQuoteId, input: { message: `Door-to-door quote by ${repName} (Field Sales app).`, pinned: true } },
         ).catch(() => undefined);
       }
-      if (!clientHubUri) {
+      if (!link) {
         const q = await jobberGql<any>(`query($id: EncodedId!) { quote(id: $id) { clientHubUri } }`, { id: jobberQuoteId });
-        clientHubUri = q.quote?.clientHubUri ?? null;
+        link = q.quote?.clientHubUri ?? null;
+        if (link) await adminDb().from("quotes").update({ jobber_quote_url: link }).eq("id", quote.id);
       }
-      if (!clientHubUri) throw new Error("Jobber didn't return a link for this quote.");
-
-      // 2) Text the customer the approval link from Willy's Quo number.
-      const repFirst = repName.split(/\s+/)[0];
-      await sendQuoText(
-        phone,
-        `Hi ${quote.first_name}, thanks for chatting with ${repFirst} from Willy's Window Washing! ` +
-          `Here's your quote — you can review and approve it here: ${clientHubUri}`,
-      );
-
-      // 3) Mark sent in the app.
-      await adminDb()
-        .from("quotes")
-        .update({ status: "sent", closed_at: null })
-        .eq("id", quote.id);
-
-      return { ok: true, channels: channels.filter((c) => c === "sms"), jobberQuoteId };
+      if (!link) throw new Error("Jobber didn't return a link for this quote.");
     } catch (e) {
-      return { ok: false, error: e instanceof Error ? e.message : "Couldn't send the quote." };
+      const msg = e instanceof Error ? e.message : "Couldn't create the quote in Jobber.";
+      await adminDb().from("quotes").update({ send_error: msg }).eq("id", quote.id);
+      return { ok: false, error: msg };
     }
+
+    // 2) Deliver on each channel the rep collected, skipping any that already went out.
+    const sent: SendChannel[] = [];
+    const failures: string[] = [];
+    const now = new Date().toISOString();
+
+    if (phone && !quote.sms_sent_at) {
+      try {
+        await sendQuoText(
+          phone,
+          `Hi ${quote.first_name}, thanks for chatting with ${repFirst} from Willy's Window Washing! ` +
+            `Here's your quote — you can review and approve it here: ${link}`,
+        );
+        await adminDb().from("quotes").update({ sms_sent_at: now }).eq("id", quote.id);
+        sent.push("sms");
+      } catch (e) {
+        failures.push(`Text: ${e instanceof Error ? e.message : "failed"}`);
+      }
+    }
+
+    if (email && !quote.email_sent_at) {
+      try {
+        const plan = PLANS[quote.plan as PlanType];
+        const gst = (n: number) => Math.round(n * 1.05 * 100) / 100;
+        const msg = quoteEmail({
+          firstName: quote.first_name,
+          repFirst,
+          planTitle: PLAN_TITLES[quote.plan] ?? "Window Cleaning",
+          firstVisitTotal: gst(Number(quote.first_visit_subtotal)),
+          recurringVisitTotal: quote.recurring_visit_subtotal != null ? gst(Number(quote.recurring_visit_subtotal)) : null,
+          recurringCount: plan ? plan.visitsPerYear - 1 : 0,
+          link,
+        });
+        await sendGmail({ to: email, fromName: "Willy's Window Washing", ...msg });
+        await adminDb().from("quotes").update({ email_sent_at: now }).eq("id", quote.id);
+        sent.push("email");
+      } catch (e) {
+        failures.push(`Email: ${e instanceof Error ? e.message : "failed"}`);
+      }
+    }
+
+    const anyDelivered = sent.length > 0 || !!quote.sms_sent_at || !!quote.email_sent_at;
+    await adminDb()
+      .from("quotes")
+      .update({ status: anyDelivered ? "sent" : "draft", send_error: failures.length ? failures.join(" | ") : null })
+      .eq("id", quote.id);
+
+    if (!anyDelivered) return { ok: false, error: failures.join(" | ") || "Couldn't deliver the quote." };
+    return {
+      ok: true,
+      channels: sent,
+      jobberQuoteId: jobberQuoteId ?? undefined,
+      ...(failures.length ? { error: failures.join(" | ") } : {}),
+    };
   });

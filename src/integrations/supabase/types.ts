@@ -50,6 +50,40 @@ export type Database = {
           },
         ]
       }
+      google_connection: {
+        Row: {
+          access_token: string
+          connected_at: string
+          connected_by: string | null
+          email: string
+          expires_at: string
+          id: number
+          refresh_token: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          access_token: string
+          connected_at?: string
+          connected_by?: string | null
+          email: string
+          expires_at: string
+          id?: number
+          refresh_token: string
+          updated_at?: string
+        }
+        Update: {
+          access_token?: string
+          connected_at?: string
+          connected_by?: string | null
+          email?: string
+          expires_at?: string
+          id?: number
+          refresh_token?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       jobber_connection: {
         Row: {
           access_token: string
@@ -86,17 +120,20 @@ export type Database = {
       }
       jobber_oauth_states: {
         Row: {
+          provider: string
           created_at: string
           state: string
           user_id: string
         }
         ComputedFields: never
         Insert: {
+          provider?: string
           created_at?: string
           state: string
           user_id: string
         }
         Update: {
+          provider?: string
           created_at?: string
           state?: string
           user_id?: string
@@ -212,6 +249,10 @@ export type Database = {
       }
       quotes: {
         Row: {
+          sms_sent_at: string | null
+          email_sent_at: string | null
+          send_error: string | null
+          jobber_quote_url: string | null
           address: string | null
           annual_subtotal: number
           closed_at: string | null
@@ -241,6 +282,10 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          sms_sent_at?: string | null
+          email_sent_at?: string | null
+          send_error?: string | null
+          jobber_quote_url?: string | null
           address?: string | null
           annual_subtotal: number
           closed_at?: string | null
@@ -269,6 +314,10 @@ export type Database = {
           user_id: string
         }
         Update: {
+          sms_sent_at?: string | null
+          email_sent_at?: string | null
+          send_error?: string | null
+          jobber_quote_url?: string | null
           address?: string | null
           annual_subtotal?: number
           closed_at?: string | null
@@ -449,6 +498,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      google_status: {
+        Args: never
+        Returns: {
+          connected: boolean
+          connected_at: string
+          email: string
+        }[]
+      }
       jobber_status: {
         Args: never
         Returns: {

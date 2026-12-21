@@ -19,6 +19,7 @@ import { Route as AuthenticatedProfileRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedTeamRouteImport } from './routes/_authenticated.team'
 import { Route as AuthenticatedZonesRouteImport } from './routes/_authenticated.zones'
 import { Route as AuthenticatedTimesheetUserIdRouteImport } from './routes/_authenticated.timesheet.$userId'
+import { Route as ApiGoogleCallbackRouteImport } from './routes/api.google.callback'
 import { Route as ApiJobberCallbackRouteImport } from './routes/api.jobber.callback'
 import { Route as ApiJobberProbeRouteImport } from './routes/api.jobber.probe'
 
@@ -72,6 +73,11 @@ const AuthenticatedTimesheetUserIdRoute =
     path: '/timesheet/$userId',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
+const ApiGoogleCallbackRoute = ApiGoogleCallbackRouteImport.update({
+  id: '/api/google/callback',
+  path: '/api/google/callback',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiJobberCallbackRoute = ApiJobberCallbackRouteImport.update({
   id: '/api/jobber/callback',
   path: '/api/jobber/callback',
@@ -93,6 +99,7 @@ export interface FileRoutesByFullPath {
   '/team': typeof AuthenticatedTeamRoute
   '/zones': typeof AuthenticatedZonesRoute
   '/timesheet/$userId': typeof AuthenticatedTimesheetUserIdRoute
+  '/api/google/callback': typeof ApiGoogleCallbackRoute
   '/api/jobber/callback': typeof ApiJobberCallbackRoute
   '/api/jobber/probe': typeof ApiJobberProbeRoute
 }
@@ -106,6 +113,7 @@ export interface FileRoutesByTo {
   '/zones': typeof AuthenticatedZonesRoute
   '/': typeof AuthenticatedIndexRoute
   '/timesheet/$userId': typeof AuthenticatedTimesheetUserIdRoute
+  '/api/google/callback': typeof ApiGoogleCallbackRoute
   '/api/jobber/callback': typeof ApiJobberCallbackRoute
   '/api/jobber/probe': typeof ApiJobberProbeRoute
 }
@@ -121,6 +129,7 @@ export interface FileRoutesById {
   '/_authenticated/zones': typeof AuthenticatedZonesRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/_authenticated/timesheet/$userId': typeof AuthenticatedTimesheetUserIdRoute
+  '/api/google/callback': typeof ApiGoogleCallbackRoute
   '/api/jobber/callback': typeof ApiJobberCallbackRoute
   '/api/jobber/probe': typeof ApiJobberProbeRoute
 }
@@ -136,6 +145,7 @@ export interface FileRouteTypes {
     | '/team'
     | '/zones'
     | '/timesheet/$userId'
+    | '/api/google/callback'
     | '/api/jobber/callback'
     | '/api/jobber/probe'
   fileRoutesByTo: FileRoutesByTo
@@ -149,6 +159,7 @@ export interface FileRouteTypes {
     | '/zones'
     | '/'
     | '/timesheet/$userId'
+    | '/api/google/callback'
     | '/api/jobber/callback'
     | '/api/jobber/probe'
   id:
@@ -163,6 +174,7 @@ export interface FileRouteTypes {
     | '/_authenticated/zones'
     | '/_authenticated/'
     | '/_authenticated/timesheet/$userId'
+    | '/api/google/callback'
     | '/api/jobber/callback'
     | '/api/jobber/probe'
   fileRoutesById: FileRoutesById
@@ -171,6 +183,7 @@ export interface RootRouteChildren {
   AuthenticatedRoute: typeof AuthenticatedRouteWithChildren
   AuthRoute: typeof AuthRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
+  ApiGoogleCallbackRoute: typeof ApiGoogleCallbackRoute
   ApiJobberCallbackRoute: typeof ApiJobberCallbackRoute
   ApiJobberProbeRoute: typeof ApiJobberProbeRoute
 }
@@ -247,6 +260,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedTimesheetUserIdRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/api/google/callback': {
+      id: '/api/google/callback'
+      path: '/api/google/callback'
+      fullPath: '/api/google/callback'
+      preLoaderRoute: typeof ApiGoogleCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/jobber/callback': {
       id: '/api/jobber/callback'
       path: '/api/jobber/callback'
@@ -292,6 +312,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRoute: AuthenticatedRouteWithChildren,
   AuthRoute: AuthRoute,
   ResetPasswordRoute: ResetPasswordRoute,
+  ApiGoogleCallbackRoute: ApiGoogleCallbackRoute,
   ApiJobberCallbackRoute: ApiJobberCallbackRoute,
   ApiJobberProbeRoute: ApiJobberProbeRoute,
 }

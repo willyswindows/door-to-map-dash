@@ -71,6 +71,9 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
       first_visit_subtotal: number;
       recurring_visit_subtotal: number | null;
       status: string;
+      send_error: string | null;
+      sms_sent_at: string | null;
+      email_sent_at: string | null;
       created_at: string;
     }[]
   >([]);
@@ -99,13 +102,13 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
     try {
       const res = await sendQuoteFn({ data: { quoteId: sendTarget.id, accessToken: token } });
       if (res.ok) {
-        toast.success(
-          `Quote sent by ${(res.channels ?? []).map((c) => (c === "sms" ? "text" : "email")).join(" and ")}`,
-        );
-        void loadQuotes(existing.id);
+        const how = (res.channels ?? []).map((c) => (c === "sms" ? "text" : "email")).join(" and ");
+        if (res.error) toast.warning(`Sent by ${how || "an earlier attempt"}, but: ${res.error}`);
+        else toast.success(`Quote sent by ${how}`);
       } else {
         toast.error(res.error ?? "Couldn't send the quote.");
       }
+      void loadQuotes(existing.id);
     } catch {
       toast.error("Couldn't reach the server. Check your connection and try again.");
     } finally {
@@ -117,7 +120,7 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
   const loadQuotes = async (pinId: string) => {
     const { data } = await supabase
       .from("quotes")
-      .select("id, first_name, last_name, phone, email, plan, first_visit_subtotal, recurring_visit_subtotal, status, created_at")
+      .select("id, first_name, last_name, phone, email, plan, first_visit_subtotal, recurring_visit_subtotal, status, send_error, sms_sent_at, email_sent_at, created_at")
       .eq("pin_id", pinId)
       .order("created_at", { ascending: false });
     setQuotes(data ?? []);
@@ -288,6 +291,11 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
                   <div className="text-xs text-muted-foreground">
                     {PLANS[q.plan as PlanType]?.label ?? q.plan} · {format(new Date(q.created_at), "MMM d")} ·{" "}
                     {q.status === "draft" ? "Draft" : q.status.charAt(0).toUpperCase() + q.status.slice(1)}
+                    {q.sms_sent_at && " · Texted"}
+                    {q.email_sent_at && " · Emailed"}
+                  </div>
+                  {q.send_error && <div className="text-[11px] text-destructive mt-0.5 line-clamp-2">{q.send_error}</div>}
+                  <div className="hidden">
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
@@ -297,10 +305,16 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
                       <div className="text-[11px] text-muted-foreground">({fmt$(arrOf(q)!)} A.R.R.)</div>
                     )}
                   </div>
-                  {q.status === "draft" ? (
-                    <Button type="button" size="sm" className="h-8" onClick={() => setSendTarget(q)}>
+                  {q.status === "draft" || q.send_error ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={q.send_error ? "destructive" : "default"}
+                      className="h-8"
+                      onClick={() => setSendTarget(q)}
+                    >
                       <Send className="h-3.5 w-3.5 mr-1" />
-                      Send
+                      {q.send_error ? "Retry" : "Send"}
                     </Button>
                   ) : (
                     <span className="text-xs font-medium text-emerald-600">Sent ✓</span>
@@ -351,7 +365,12 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
                         {sendTarget.first_name} {sendTarget.last_name ?? ""}
                       </div>
                       {sendTarget.phone && <div>Text: {sendTarget.phone}</div>}
-                      {sendTarget.email && <div>Email: {sendTarget.email}</div>}
+                      {sendTarget.email && (
+                        <div>
+                          Email: <span className="text-base font-semibold text-foreground break-all">{sendTarget.email}</span>
+                          <div className="text-xs">Read it back to the customer to make sure it's right.</div>
+                        </div>
+                      )}
                       <div>
                         Quote: {fmt$(Number(sendTarget.first_visit_subtotal))} + GST
                         {arrOf(sendTarget) != null && (

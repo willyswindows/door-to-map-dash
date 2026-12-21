@@ -1,18 +1,18 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { startJobberConnectFn } from "@/lib/jobber.functions";
+import { startGoogleConnectFn, startJobberConnectFn } from "@/lib/jobber.functions";
 import { useAuth, ROLE_LABELS } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { LogOut, User as UserIcon, Plug, Briefcase, Sheet, Sparkles, Clock } from "lucide-react";
+import { LogOut, User as UserIcon, Plug, Briefcase, Sheet, Sparkles, Clock, Mail } from "lucide-react";
 import { Timesheet } from "@/components/Timesheet";
 import { toast } from "sonner";
 
 type Integration = {
-  id: "jobber" | "google_sheets";
+  id: "jobber" | "gmail" | "google_sheets";
   name: string;
   description: string;
   icon: typeof Briefcase;
@@ -26,6 +26,13 @@ const INTEGRATIONS: Integration[] = [
     description: "Send quotes from the app into Jobber as clients and quotes.",
     icon: Briefcase,
     iconBg: "#1a73e8",
+  },
+  {
+    id: "gmail",
+    name: "Email (Google Workspace)",
+    description: "Send quote emails from sales@willyswindows.ca.",
+    icon: Mail,
+    iconBg: "#ea4335",
   },
   {
     id: "google_sheets",
@@ -52,7 +59,8 @@ function ProfilePage() {
   const [fullName, setFullName] = useState(profile?.full_name ?? "");
   const [saving, setSaving] = useState(false);
   const [jobber, setJobber] = useState<{ connected: boolean; account_name: string | null } | null>(null);
-  const [connecting, setConnecting] = useState(false);
+  const [connecting, setConnecting] = useState<null | "jobber" | "gmail">(null);
+  const [gmail, setGmail] = useState<{ connected: boolean; email: string | null } | null>(null);
 
   // Admins see whether Jobber is connected; also show the result after returning from Jobber.
   useEffect(() => {
@@ -61,28 +69,36 @@ function ProfilePage() {
       const row = Array.isArray(data) ? data[0] : null;
       setJobber(row ? { connected: true, account_name: row.account_name } : { connected: false, account_name: null });
     });
+    void supabase.rpc("google_status").then(({ data }) => {
+      const row = Array.isArray(data) ? data[0] : null;
+      setGmail(row ? { connected: true, email: row.email } : { connected: false, email: null });
+    });
     const params = new URLSearchParams(window.location.search);
+    const g = params.get("google");
+    if (g === "connected") toast.success(`Email connected${params.get("message") ? ` (${params.get("message")})` : ""}`);
+    else if (g === "error") toast.error(params.get("message") || "Couldn't connect Google");
     const result = params.get("jobber");
     if (result === "connected") toast.success("Jobber connected");
     else if (result === "error") toast.error(params.get("message") || "Couldn't connect Jobber");
-    if (result) window.history.replaceState(null, "", window.location.pathname);
+    if (result || g) window.history.replaceState(null, "", window.location.pathname);
   }, [isAdmin]);
 
-  const connectJobber = async () => {
-    setConnecting(true);
+  const connect = async (which: "jobber" | "gmail") => {
+    setConnecting(which);
     const { data: sess } = await supabase.auth.getSession();
     const token = sess.session?.access_token;
     if (!token) {
-      setConnecting(false);
+      setConnecting(null);
       toast.error("You're signed out. Sign in again and retry.");
       return;
     }
-    const res = await startJobberConnectFn({ data: { accessToken: token, origin: window.location.origin } });
+    const fn = which === "jobber" ? startJobberConnectFn : startGoogleConnectFn;
+    const res = await fn({ data: { accessToken: token, origin: window.location.origin } });
     if (res.ok && res.url) {
       window.location.href = res.url;
     } else {
-      setConnecting(false);
-      toast.error(res.error ?? "Couldn't start the Jobber connection");
+      setConnecting(null);
+      toast.error(res.error ?? "Couldn't start the connection");
     }
   };
 
@@ -164,9 +180,16 @@ function ProfilePage() {
           </h2>
         </div>
         <div className="bg-card border border-border rounded-2xl divide-y divide-border overflow-hidden">
-          {INTEGRATIONS.filter((it) => it.id !== "jobber" || isAdmin).map((it) => {
+          {INTEGRATIONS.filter((it) => it.id === "google_sheets" || isAdmin).map((it) => {
             const Icon = it.icon;
-            const isJobber = it.id === "jobber";
+            const live = it.id === "jobber" || it.id === "gmail";
+            const status = it.id === "jobber" ? jobber : it.id === "gmail" ? gmail : null;
+            const detail =
+              it.id === "jobber" && jobber?.connected && jobber.account_name
+                ? `Connected to ${jobber.account_name}`
+                : it.id === "gmail" && gmail?.connected && gmail.email
+                  ? `Sending as ${gmail.email}`
+                  : it.description;
             return (
               <div key={it.id} className="flex items-center gap-3 p-4">
                 <div
@@ -178,28 +201,28 @@ function ProfilePage() {
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
                     <p className="font-semibold truncate">{it.name}</p>
-                    {isJobber && jobber?.connected ? (
+                    {live && status?.connected ? (
                       <Badge className="text-[10px] py-0 px-1.5 font-medium bg-emerald-600">Connected</Badge>
-                    ) : !isJobber ? (
+                    ) : !live ? (
                       <Badge variant="secondary" className="text-[10px] py-0 px-1.5 font-medium">
                         Coming soon
                       </Badge>
                     ) : null}
                   </div>
                   <p className="text-xs text-muted-foreground line-clamp-2 mt-0.5">
-                    {isJobber && jobber?.connected && jobber.account_name
-                      ? `Connected to ${jobber.account_name}`
-                      : it.description}
+                    {detail}
                   </p>
                 </div>
                 <Button
                   size="sm"
                   variant="outline"
-                  disabled={!isJobber || connecting}
+                  disabled={!live || connecting !== null}
                   className="shrink-0 h-9"
-                  onClick={() => (isJobber ? void connectJobber() : toast.message(`${it.name} integration coming soon`))}
+                  onClick={() =>
+                    live ? void connect(it.id as "jobber" | "gmail") : toast.message(`${it.name} integration coming soon`)
+                  }
                 >
-                  {isJobber ? (connecting ? "Opening…" : jobber?.connected ? "Reconnect" : "Connect") : "Connect"}
+                  {live ? (connecting === it.id ? "Opening…" : status?.connected ? "Reconnect" : "Connect") : "Connect"}
                 </Button>
               </div>
             );
