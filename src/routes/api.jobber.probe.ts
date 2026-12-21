@@ -17,6 +17,14 @@ export const Route = createFileRoute("/api/jobber/probe")({
           const sendId = new URL(request.url).searchParams.get("send");
           if (sendId) return Response.json(await performSend({ quoteId: sendId, accessToken: token }));
 
+          const archiveId = new URL(request.url).searchParams.get("archive");
+          if (archiveId) {
+            return Response.json(
+              await jobberGql<any>(`mutation($id: EncodedId!) { quoteArchive(id: $id) { quote { id quoteStatus } userErrors { message } } }`, { id: archiveId }).catch(
+                (e) => ({ error: String(e) }),
+              ),
+            );
+          }
           const gql = new URL(request.url).searchParams.get("gql");
           if (gql) return Response.json(await jobberGql<any>(gql).catch((e) => ({ error: String(e) })));
 

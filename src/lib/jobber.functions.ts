@@ -91,6 +91,8 @@ export const startGoogleConnectFn = createServerFn({ method: "POST" })
 
 /** The Jobber user door-to-door quotes are credited to ("Sales" = info@willyswindows.ca). */
 const JOBBER_SALES_USER_ID = process.env.JOBBER_SALES_USER_ID || "Z2lkOi8vSm9iYmVyL1VzZXIvMzcxNTQ2Mw==";
+/** Jobber's "GST (5.0%)" tax rate; API-created quotes don't apply the default rate on their own. */
+const JOBBER_GST_TAX_RATE_ID = process.env.JOBBER_GST_TAX_RATE_ID || "Z2lkOi8vSm9iYmVyL1RheFJhdGUvNzEzMDQ1";
 /** Willy's main Quo number that customer texts come from. */
 const QUO_FROM_NUMBER = process.env.QUO_FROM_NUMBER || "+17782007927";
 
@@ -253,6 +255,7 @@ export async function performSend(data: SendQuoteInput): Promise<SendQuoteResult
               ...(propertyId ? { propertyId } : {}),
               title: PLAN_TITLES[quote.plan] ?? "Window Cleaning",
               salespersonId: JOBBER_SALES_USER_ID,
+              taxRateId: JOBBER_GST_TAX_RATE_ID,
               lineItems: items,
               transitionQuoteTo: "AWAITING_RESPONSE",
             },
