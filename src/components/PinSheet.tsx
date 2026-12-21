@@ -18,7 +18,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { sendChannels, sendQuoteFn } from "@/lib/jobber.functions";
+import { sendChannels, sendQuoteFn, syncQuoteStatusesFn } from "@/lib/jobber.functions";
 import { QuoteSheet } from "@/components/QuoteSheet";
 import { PLANS, type PlanType } from "@/lib/pricing";
 import { format } from "date-fns";
@@ -72,6 +72,7 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
       recurring_visit_subtotal: number | null;
       status: string;
       send_error: string | null;
+      jobber_quote_url: string | null;
       sms_sent_at: string | null;
       email_sent_at: string | null;
       created_at: string;
@@ -102,9 +103,8 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
     try {
       const res = await sendQuoteFn({ data: { quoteId: sendTarget.id, accessToken: token } });
       if (res.ok) {
-        const how = (res.channels ?? []).map((c) => (c === "sms" ? "text" : "email")).join(" and ");
-        if (res.error) toast.warning(`Sent by ${how || "an earlier attempt"}, but: ${res.error}`);
-        else toast.success(`Quote sent by ${how}`);
+        toast.success("Quote created in Jobber. Tap Send there to send it to the customer.");
+        if (res.jobberUrl) window.open(res.jobberUrl, "_blank");
       } else {
         toast.error(res.error ?? "Couldn't send the quote.");
       }
@@ -117,13 +117,26 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
     }
   };
 
+  let syncing = false;
   const loadQuotes = async (pinId: string) => {
     const { data } = await supabase
       .from("quotes")
-      .select("id, first_name, last_name, phone, email, plan, first_visit_subtotal, recurring_visit_subtotal, status, send_error, sms_sent_at, email_sent_at, created_at")
+      .select("id, first_name, last_name, phone, email, plan, first_visit_subtotal, recurring_visit_subtotal, status, send_error, sms_sent_at, email_sent_at, jobber_quote_url, created_at")
       .eq("pin_id", pinId)
       .order("created_at", { ascending: false });
     setQuotes(data ?? []);
+    // Pull the latest status from Jobber for quotes that are waiting on a send or an approval.
+    const pending = (data ?? []).filter((q) => q.jobber_quote_url && (q.status === "draft" || q.status === "sent"));
+    if (pending.length && !syncing) {
+      const { data: sess } = await supabase.auth.getSession();
+      const token = sess.session?.access_token;
+      if (token) {
+        syncing = true;
+        const res = await syncQuoteStatusesFn({ data: { accessToken: token, quoteIds: pending.map((q) => q.id) } }).catch(() => null);
+        syncing = false;
+        if (res?.updated) void loadQuotes(pinId);
+      }
+    }
   };
 
   useEffect(() => {
@@ -290,9 +303,11 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
                   </div>
                   <div className="text-xs text-muted-foreground">
                     {PLANS[q.plan as PlanType]?.label ?? q.plan} · {format(new Date(q.created_at), "MMM d")} ·{" "}
-                    {q.status === "draft" ? "Draft" : q.status.charAt(0).toUpperCase() + q.status.slice(1)}
-                    {q.sms_sent_at && " · Texted"}
-                    {q.email_sent_at && " · Emailed"}
+                    {q.status === "draft"
+                      ? q.jobber_quote_url
+                        ? "In Jobber — not sent yet"
+                        : "Draft"
+                      : q.status.charAt(0).toUpperCase() + q.status.slice(1)}
                   </div>
                   {q.send_error && <div className="text-[11px] text-destructive mt-0.5 line-clamp-2">{q.send_error}</div>}
                   <div className="hidden">
@@ -305,7 +320,14 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
                       <div className="text-[11px] text-muted-foreground">({fmt$(arrOf(q)!)} A.R.R.)</div>
                     )}
                   </div>
-                  {q.status === "draft" || q.send_error ? (
+                  {q.status === "draft" && q.jobber_quote_url ? (
+                    <Button asChild type="button" size="sm" variant="secondary" className="h-8">
+                      <a href={q.jobber_quote_url} target="_blank" rel="noreferrer">
+                        <Send className="h-3.5 w-3.5 mr-1" />
+                        Open in Jobber
+                      </a>
+                    </Button>
+                  ) : q.status === "draft" ? (
                     <Button
                       type="button"
                       size="sm"
@@ -314,10 +336,18 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
                       onClick={() => setSendTarget(q)}
                     >
                       <Send className="h-3.5 w-3.5 mr-1" />
-                      {q.send_error ? "Retry" : "Send"}
+                      {q.send_error ? "Retry" : "Create in Jobber"}
                     </Button>
                   ) : (
-                    <span className="text-xs font-medium text-emerald-600">Sent ✓</span>
+                    <span className="text-xs font-medium text-emerald-600">
+                      {q.status === "approved"
+                        ? "Approved ✓"
+                        : q.status === "converted"
+                          ? "Booked ✓"
+                          : q.status === "lost"
+                            ? "Archived"
+                            : "Sent ✓"}
+                    </span>
                   )}
                 </div>
               </div>
@@ -358,7 +388,7 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
             return (
               <>
                 <AlertDialogHeader>
-                  <AlertDialogTitle>Send this quote?</AlertDialogTitle>
+                  <AlertDialogTitle>Create this quote in Jobber?</AlertDialogTitle>
                   <AlertDialogDescription asChild>
                     <div className="space-y-1 text-sm">
                       <div className="font-medium text-foreground">
@@ -379,7 +409,7 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
                       </div>
                       <div className="pt-1">
                         {how
-                          ? `The customer gets the quote from Jobber by ${how}.`
+                          ? `Next, Jobber opens — tap Send there to ${channels.length === 2 ? "text and email" : how === "text" ? "text" : "email"} it to the customer.`
                           : "No phone or email on this quote — add one before sending."}
                       </div>
                     </div>
@@ -394,7 +424,7 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
                       void handleSend();
                     }}
                   >
-                    {sending ? "Sending…" : "Send"}
+                    {sending ? "Creating…" : "Create in Jobber"}
                   </AlertDialogAction>
                 </AlertDialogFooter>
               </>

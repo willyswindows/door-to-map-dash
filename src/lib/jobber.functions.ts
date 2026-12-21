@@ -25,6 +25,8 @@ export interface SendQuoteResult {
   error?: string;
   channels?: SendChannel[];
   jobberQuoteId?: string;
+  /** Link that opens the quote in Jobber, where the rep taps Send. */
+  jobberUrl?: string;
 }
 
 /** Admin-only: returns the Jobber approval page URL for connecting the company's Jobber account. */
@@ -226,7 +228,10 @@ export async function performSend(data: SendQuoteInput): Promise<SendQuoteResult
     // RLS: reps can only read their own quotes; admins can read all.
     const { data: quote, error } = await db.from("quotes").select("*").eq("id", data.quoteId).maybeSingle();
     if (error || !quote) return { ok: false, error: "Quote not found." };
-    if (quote.status === "sent" && !quote.send_error) return { ok: false, error: "This quote has already been sent." };
+    if (quote.status !== "draft") return { ok: false, error: "This quote has already been sent from Jobber." };
+    if (quote.jobber_quote_id && quote.jobber_quote_url) {
+      return { ok: true, jobberQuoteId: quote.jobber_quote_id, jobberUrl: quote.jobber_quote_url };
+    }
 
     // Only use what the rep collected: phone → text, email → email, both → both. Never try a blank one.
     const phone = quote.phone?.trim() ? toE164(quote.phone) : null;
@@ -256,7 +261,7 @@ export async function performSend(data: SendQuoteInput): Promise<SendQuoteResult
         const created = await jobberGql<any>(
           `mutation($attributes: QuoteCreateAttributes!) {
             quoteCreate(attributes: $attributes) {
-              quote { id quoteNumber clientHubUri quoteStatus }
+              quote { id quoteNumber jobberWebUri quoteStatus }
               userErrors { message path }
             }
           }`,
@@ -268,14 +273,15 @@ export async function performSend(data: SendQuoteInput): Promise<SendQuoteResult
               salespersonId: JOBBER_SALES_USER_ID,
               taxRateId: JOBBER_GST_TAX_RATE_ID,
               lineItems: items,
-              transitionQuoteTo: "AWAITING_RESPONSE",
+              // Left as a Draft: the rep sends it from Jobber, so customers get Jobber's sign-in link,
+              // bounce alerts and follow-ups.
             },
           },
         );
         const errs = created.quoteCreate?.userErrors ?? [];
         if (errs.length) throw new Error(`Jobber quote: ${errs.map((e: any) => e.message).join("; ")}`);
         jobberQuoteId = created.quoteCreate.quote.id as string;
-        link = created.quoteCreate.quote.clientHubUri ?? null;
+        link = created.quoteCreate.quote.jobberWebUri ?? null;
 
         await adminDb()
           .from("quotes")
@@ -291,8 +297,8 @@ export async function performSend(data: SendQuoteInput): Promise<SendQuoteResult
         ).catch(() => undefined);
       }
       if (!link) {
-        const q = await jobberGql<any>(`query($id: EncodedId!) { quote(id: $id) { clientHubUri } }`, { id: jobberQuoteId });
-        link = q.quote?.clientHubUri ?? null;
+        const q = await jobberGql<any>(`query($id: EncodedId!) { quote(id: $id) { jobberWebUri } }`, { id: jobberQuoteId });
+        link = q.quote?.jobberWebUri ?? null;
         if (link) await adminDb().from("quotes").update({ jobber_quote_url: link }).eq("id", quote.id);
       }
       if (!link) throw new Error("Jobber didn't return a link for this quote.");
@@ -302,59 +308,9 @@ export async function performSend(data: SendQuoteInput): Promise<SendQuoteResult
       return { ok: false, error: msg };
     }
 
-    // 2) Deliver on each channel the rep collected, skipping any that already went out.
-    const sent: SendChannel[] = [];
-    const failures: string[] = [];
-    const now = new Date().toISOString();
-
-    if (phone && !quote.sms_sent_at) {
-      try {
-        await sendQuoText(
-          phone,
-          `Hi ${quote.first_name}, thanks for chatting with ${repFirst} from Willy's Window Washing! ` +
-            `Here's your quote — you can review and approve it here: ${link}`,
-        );
-        await adminDb().from("quotes").update({ sms_sent_at: now }).eq("id", quote.id);
-        sent.push("sms");
-      } catch (e) {
-        failures.push(`Text: ${e instanceof Error ? e.message : "failed"}`);
-      }
-    }
-
-    if (email && !quote.email_sent_at) {
-      try {
-        const plan = PLANS[quote.plan as PlanType];
-        const gst = (n: number) => Math.round(n * 1.05 * 100) / 100;
-        const msg = quoteEmail({
-          firstName: quote.first_name,
-          repFirst,
-          planTitle: PLAN_TITLES[quote.plan] ?? "Window Cleaning",
-          firstVisitTotal: gst(Number(quote.first_visit_subtotal)),
-          recurringVisitTotal: quote.recurring_visit_subtotal != null ? gst(Number(quote.recurring_visit_subtotal)) : null,
-          recurringCount: plan ? plan.visitsPerYear - 1 : 0,
-          link,
-        });
-        await sendGmail({ to: email, fromName: "Willy's Window Washing", ...msg });
-        await adminDb().from("quotes").update({ email_sent_at: now }).eq("id", quote.id);
-        sent.push("email");
-      } catch (e) {
-        failures.push(`Email: ${e instanceof Error ? e.message : "failed"}`);
-      }
-    }
-
-    const anyDelivered = sent.length > 0 || !!quote.sms_sent_at || !!quote.email_sent_at;
-    await adminDb()
-      .from("quotes")
-      .update({ status: anyDelivered ? "sent" : "draft", send_error: failures.length ? failures.join(" | ") : null })
-      .eq("id", quote.id);
-
-    if (!anyDelivered) return { ok: false, error: failures.join(" | ") || "Couldn't deliver the quote." };
-    return {
-      ok: true,
-      channels: sent,
-      jobberQuoteId: jobberQuoteId ?? undefined,
-      ...(failures.length ? { error: failures.join(" | ") } : {}),
-    };
+    // 2) Ready: the rep opens the quote in Jobber and sends it there. Status syncs back from Jobber.
+    await adminDb().from("quotes").update({ status: "draft", send_error: null }).eq("id", quote.id);
+    return { ok: true, jobberQuoteId: jobberQuoteId ?? undefined, jobberUrl: link };
 }
 
 export const sendQuoteFn = createServerFn({ method: "POST" })
@@ -366,3 +322,48 @@ export const sendQuoteFn = createServerFn({ method: "POST" })
     return { quoteId: v.quoteId, accessToken: v.accessToken };
   })
   .handler(async ({ data }): Promise<SendQuoteResult> => performSend(data));
+
+
+const JOBBER_STATUS_MAP: Record<string, string> = {
+  awaiting_response: "sent",
+  approved: "approved",
+  converted: "converted",
+  changes_requested: "sent",
+  archived: "lost",
+};
+
+/** Pulls the latest Jobber status for the given quotes (only ones the signed-in user can see). */
+export const syncQuoteStatusesFn = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown): { accessToken: string; quoteIds: string[] } => {
+    const v = input as { accessToken?: unknown; quoteIds?: unknown };
+    if (typeof v?.accessToken !== "string" || !Array.isArray(v?.quoteIds)) throw new Error("Bad request");
+    return { accessToken: v.accessToken, quoteIds: (v.quoteIds as unknown[]).filter((x): x is string => typeof x === "string").slice(0, 25) };
+  })
+  .handler(async ({ data }): Promise<{ updated: number }> => {
+    let db;
+    try {
+      ({ db } = await requireUser(data.accessToken));
+    } catch {
+      return { updated: 0 };
+    }
+    const { data: rows } = await db.from("quotes").select("id, status, jobber_quote_id").in("id", data.quoteIds);
+    let updated = 0;
+    for (const r of rows ?? []) {
+      if (!r.jobber_quote_id) continue;
+      try {
+        const q = await jobberGql<any>(`query($id: EncodedId!) { quote(id: $id) { quoteStatus } }`, { id: r.jobber_quote_id });
+        const raw = String(q.quote?.quoteStatus ?? "").toLowerCase();
+        const next = JOBBER_STATUS_MAP[raw];
+        if (next && next !== r.status) {
+          await adminDb()
+            .from("quotes")
+            .update({ status: next, ...(next === "approved" || next === "converted" ? { closed_at: new Date().toISOString() } : {}) })
+            .eq("id", r.id);
+          updated++;
+        }
+      } catch {
+        // Jobber hiccup: leave status as is and try again next time.
+      }
+    }
+    return { updated };
+  });
