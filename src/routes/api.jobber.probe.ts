@@ -25,6 +25,16 @@ export const Route = createFileRoute("/api/jobber/probe")({
               ),
             );
           }
+          const taxTest = new URL(request.url).searchParams.get("taxtest");
+          if (taxTest) {
+            const [quoteId, taxRateId] = taxTest.split("|");
+            return Response.json(
+              await jobberGql<any>(
+                `mutation($q: EncodedId!, $t: EncodedId!) { quoteEdit(quoteId: $q, attributes: { taxRateId: $t }) { quote { amounts { subtotal taxAmount total } } userErrors { message } } }`,
+                { q: quoteId, t: taxRateId },
+              ).catch((e) => ({ error: String(e) })),
+            );
+          }
           const gql = new URL(request.url).searchParams.get("gql");
           if (gql) return Response.json(await jobberGql<any>(gql).catch((e) => ({ error: String(e) })));
 
