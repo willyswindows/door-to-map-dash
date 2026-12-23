@@ -32,7 +32,7 @@ function planRule(startDate: string, months: number) {
   const d = Number(startDate.slice(8, 10));
   const wd = new Date(`${startDate}T12:00:00Z`).getUTCDay();
   const nth = Math.ceil(d / 7);
-  return `FREQ=MONTHLY;INTERVAL=${months};BYDAY=${nth >= 5 ? -1 : nth}${DAY_CODES[wd]}`;
+  return `RRULE:FREQ=MONTHLY;INTERVAL=${months};BYDAY=${nth >= 5 ? -1 : nth}${DAY_CODES[wd]}`;
 }
 
 async function note(quoteRowId: string, booking_note: string, extra: Record<string, unknown> = {}) {
