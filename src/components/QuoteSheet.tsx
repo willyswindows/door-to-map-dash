@@ -263,6 +263,12 @@ export function QuoteSheet({ pin, onClose, onSaved }: QuoteSheetProps) {
       toast.error(result.errors[0]);
       return;
     }
+    // Jobber needs a property on every quote: street and city at minimum.
+    const addrParts = address.split(",").map((p) => p.trim()).filter(Boolean);
+    if (addrParts.length < 2 || !/\d/.test(addrParts[0])) {
+      toast.error("Enter the full address (street number and name, then city).");
+      return;
+    }
     if (phoneProblem) {
       toast.error(phoneProblem);
       return;

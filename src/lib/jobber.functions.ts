@@ -301,6 +301,16 @@ export async function performSend(data: SendQuoteInput): Promise<SendQuoteResult
   const email = quote.email?.trim().toLowerCase() || null;
   if (!phone && !email) return { ok: false, error: "Add the customer's phone or email before sending." };
 
+  // Jobber requires a property on every quote. Check the address before creating anything in Jobber.
+  if (!quote.address?.trim() && quote.pin_id) {
+    const { data: pin } = await adminDb().from("pins").select("address").eq("id", quote.pin_id).maybeSingle();
+    if (pin?.address) quote.address = pin.address;
+  }
+  const addrParts = (quote.address ?? "").split(",").map((p: string) => p.trim()).filter(Boolean);
+  if (addrParts.length < 2) {
+    return { ok: false, error: "This quote has no full address (street and city). Edit the pin's address, then try again." };
+  }
+
   const { data: rep } = await adminDb().from("profiles").select("full_name, email").eq("id", quote.user_id).maybeSingle();
   const repName = rep?.full_name || rep?.email || "a Willy's rep";
   const note =
@@ -315,7 +325,21 @@ export async function performSend(data: SendQuoteInput): Promise<SendQuoteResult
       ({ clientId, propertyId } = await findOrCreateClient(quote));
       await adminDb().from("quotes").update({ jobber_client_id: clientId, jobber_property_id: propertyId }).eq("id", quote.id);
     }
-    const where = { clientId, ...(propertyId ? { propertyId } : {}) };
+    if (!propertyId) {
+      // Client exists (e.g. from an earlier failed try) but has no property: add it now.
+      const created = await jobberGql<any>(
+        `mutation($clientId: EncodedId!, $input: PropertyCreateInput!) {
+          propertyCreate(clientId: $clientId, input: $input) { properties { id } userErrors { message } }
+        }`,
+        { clientId, input: { properties: [{ address: parseAddress(quote.address!) }] } },
+      );
+      const errs = created.propertyCreate?.userErrors ?? [];
+      if (errs.length) throw new Error(`Jobber property: ${errs.map((e: any) => e.message).join("; ")}`);
+      propertyId = created.propertyCreate.properties?.[0]?.id ?? null;
+      if (!propertyId) throw new Error("Jobber didn't create a property for this address.");
+      await adminDb().from("quotes").update({ jobber_property_id: propertyId }).eq("id", quote.id);
+    }
+    const where = { clientId, propertyId };
 
     // 1) The first visit (for a plan: visit 1, with the plan discount and any add-ons).
     if (firstVisitQuote && !quote.jobber_quote_url) {
