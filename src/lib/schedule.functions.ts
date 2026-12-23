@@ -13,7 +13,7 @@ const authOnly = (input: unknown): Auth => {
 };
 
 /** Copies upcoming Jobber visits (time, techs, city, location, $) into schedule_visits, at most every 10 minutes. */
-async function syncSchedule(force = false) {
+export async function syncSchedule(force = false) {
   const db = adminDb();
   const { data: meta } = await db.from("schedule_sync").select("*").eq("id", 1).maybeSingle();
   if (!force && meta?.synced_at && Date.now() - Date.parse(meta.synced_at) < SYNC_EVERY_MIN * 60_000) return meta.synced_at;
@@ -103,7 +103,12 @@ export const findSlotsFn = createServerFn({ method: "POST" })
     if (typeof v?.accessToken !== "string" || typeof v?.quoteId !== "string") throw new Error("Bad request");
     return { accessToken: v.accessToken, quoteId: v.quoteId };
   })
-  .handler(async ({ data }): Promise<{ ok: boolean; slots?: Slot[]; error?: string }> => {
+  .handler(async ({ data }) => performFindSlots(data.accessToken, data.quoteId));
+
+/** Shared by the Pick a time button and the admin test hook. */
+export async function performFindSlots(accessToken: string, quoteId: string): Promise<{ ok: boolean; slots?: Slot[]; error?: string }> {
+  const data = { accessToken, quoteId };
+  {
     let db;
     try {
       ({ db } = await requireUser(data.accessToken));
@@ -134,7 +139,8 @@ export const findSlotsFn = createServerFn({ method: "POST" })
     });
     if (!slots.length) return { ok: false, error: "No openings in the next 8 weeks that fit this job and area." };
     return { ok: true, slots };
-  });
+  }
+}
 
 /** Saves (or clears) the arrival time the customer picked, and notes it on the Jobber quote. */
 export const saveSlotFn = createServerFn({ method: "POST" })

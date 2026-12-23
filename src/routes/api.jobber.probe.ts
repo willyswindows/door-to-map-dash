@@ -1,6 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { isAdmin, jobberGql, requireUser } from "@/lib/jobber.server";
 import { performSend } from "@/lib/jobber.functions";
+import { performFindSlots, syncSchedule } from "@/lib/schedule.functions";
+import { adminDb } from "@/lib/jobber.server";
 
 // TEMPORARY admin-only diagnostic: reports what this Jobber API version supports
 // for quotes, so the Send flow can be built against the real schema. Remove after use.
@@ -13,6 +15,14 @@ export const Route = createFileRoute("/api/jobber/probe")({
         try {
           const { user } = await requireUser(token);
           if (!(await isAdmin(user.id))) return new Response("Forbidden", { status: 403 });
+
+          const slotsId = new URL(request.url).searchParams.get("slots");
+          if (slotsId) return Response.json(await performFindSlots(token, slotsId));
+          if (new URL(request.url).searchParams.get("sync")) {
+            const at = await syncSchedule(true);
+            const { count } = await adminDb().from("schedule_visits").select("id", { count: "exact", head: true });
+            return Response.json({ at, count });
+          }
 
           const sendId = new URL(request.url).searchParams.get("send");
           if (sendId) return Response.json(await performSend({ quoteId: sendId, accessToken: token }));
