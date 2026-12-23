@@ -176,7 +176,7 @@ export const findSlotsFn = createServerFn({ method: "POST" })
   .handler(async ({ data }) => performFindSlots(data.accessToken, data.quoteId));
 
 /** Shared by the Pick a time button and the admin test hook. */
-export async function performFindSlots(accessToken: string, quoteId: string): Promise<{ ok: boolean; slots?: Slot[]; error?: string }> {
+export async function performFindSlots(accessToken: string, quoteId: string, fromDate?: string): Promise<{ ok: boolean; slots?: Slot[]; error?: string }> {
   const data = { accessToken, quoteId };
   void data;
   {
@@ -207,7 +207,7 @@ export async function performFindSlots(accessToken: string, quoteId: string): Pr
       lat: pin.latitude,
       lng: pin.longitude,
       value: Number(quote.first_visit_subtotal),
-      fromDate: addDays(localDate(new Date()), 1),
+      fromDate: fromDate ?? addDays(localDate(new Date()), 1),
     });
     if (!slots.length) return { ok: false, error: "No openings in the next 8 weeks that fit this job and area." };
     return { ok: true, slots };

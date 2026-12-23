@@ -27,7 +27,7 @@ export const Route = createFileRoute("/api/jobber/probe")({
             }
           }
           const slotsId = new URL(request.url).searchParams.get("slots");
-          if (slotsId) return Response.json(await performFindSlots(token, slotsId));
+          if (slotsId) return Response.json(await performFindSlots(token, slotsId, new URL(request.url).searchParams.get("from") ?? undefined));
           if (new URL(request.url).searchParams.get("sync")) {
             const at = await syncSchedule(true);
             const { count } = await adminDb().from("schedule_visits").select("id", { count: "exact", head: true });
