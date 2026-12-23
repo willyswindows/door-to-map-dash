@@ -258,7 +258,8 @@ export function busyBlocks(crew: Crew, date: string, visits: Visit[]): Block[] {
   for (const v of visits.filter((x) => x.allDay || !x.end)) {
     const need = jobMinutes(v.value, crew) * MIN;
     const at = firstFit(blocks, dayStart, dayEnd, need) ?? dayStart;
-    blocks.push({ s: at, e: at + need, city: v.city, estimated: true });
+    // A job bigger than the day just fills the rest of it.
+    blocks.push({ s: at, e: Math.min(at + need, Math.max(dayEnd, at + 60 * MIN)), city: v.city, estimated: true });
     blocks.sort((a, b) => a.s - b.s);
   }
   return blocks.map((b) => ({ start: new Date(b.s).toISOString(), end: new Date(b.e).toISOString(), city: b.city, estimated: b.estimated }));
