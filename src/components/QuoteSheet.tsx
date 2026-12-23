@@ -22,6 +22,7 @@ import type { PinRecord } from "@/components/PinSheet";
 import { cn } from "@/lib/utils";
 import { isEmailFormatValid, normalizeEmail, suggestEmail } from "@/lib/email-check";
 import { checkEmailDomainFn } from "@/lib/email.functions";
+import { sendQuoteFn } from "@/lib/jobber.functions";
 import { toast } from "sonner";
 import { Minus, Plus, Search, X } from "lucide-react";
 
@@ -151,6 +152,7 @@ export function QuoteSheet({ pin, onClose, onSaved }: QuoteSheetProps) {
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [address, setAddress] = useState("");
+  const [creatingInJobber, setCreatingInJobber] = useState(false);
 
   const [plan, setPlan] = useState<PlanType>("one_time");
   const [exteriorPanes, setExteriorPanes] = useState("");
@@ -280,7 +282,7 @@ export function QuoteSheet({ pin, onClose, onSaved }: QuoteSheetProps) {
       return;
     }
     setSaving(true);
-    const { error } = await supabase.from("quotes").insert({
+    const { data: saved, error } = await supabase.from("quotes").insert({
       pin_id: pin.id,
       user_id: user.id,
       first_name: firstName.trim(),
@@ -296,19 +298,27 @@ export function QuoteSheet({ pin, onClose, onSaved }: QuoteSheetProps) {
       recurring_visit_subtotal: result.recurringVisit?.subtotal ?? null,
       annual_subtotal: result.annualSubtotal,
       notes: notes.trim() || null,
-    });
+    }).select("id").single();
 
     // A quote at this door is a "Quote Given" interaction, unless it's already marked as a sale.
     if (!error && pin.pin_type !== "quote" && pin.pin_type !== "sale") {
       await supabase.from("pins").update({ pin_type: "quote" }).eq("id", pin.id);
       await supabase.from("pin_events").insert({ pin_id: pin.id, user_id: user.id, pin_type: "quote" });
     }
-    setSaving(false);
-    if (error) {
-      toast.error(error.message);
+    if (error || !saved) {
+      setSaving(false);
+      toast.error(error?.message ?? "Couldn't save the quote.");
       return;
     }
-    toast.success("Quote saved");
+
+    // Every saved quote goes straight into Jobber as a draft; the rep sends it from Jobber.
+    setCreatingInJobber(true);
+    const token = (await supabase.auth.getSession()).data.session?.access_token;
+    const res = token ? await sendQuoteFn({ data: { quoteId: saved.id, accessToken: token } }).catch(() => null) : null;
+    setCreatingInJobber(false);
+    setSaving(false);
+    if (res?.ok) toast.success("Quote saved and added to Jobber. Tap Open in Jobber to send it.");
+    else toast.warning(`Quote saved, but Jobber didn't take it: ${res?.error ?? "no connection"}. Tap Retry on the quote.`);
     onSaved();
     onClose();
   };
@@ -539,7 +549,7 @@ export function QuoteSheet({ pin, onClose, onSaved }: QuoteSheetProps) {
             onClick={handleSave}
             disabled={saving || !hasServices || result.errors.length > 0}
           >
-            {saving ? "Saving…" : hasServices ? `Save quote · ${money(result.firstVisit.total)}` : "Save quote"}
+            {creatingInJobber ? "Adding to Jobber…" : saving ? "Saving…" : hasServices ? `Save quote · ${money(result.firstVisit.total)}` : "Save quote"}
           </Button>
         </div>
       </SheetContent>

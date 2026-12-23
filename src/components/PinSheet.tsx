@@ -335,7 +335,7 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
                       onClick={() => setSendTarget(q)}
                     >
                       <Send className="h-3.5 w-3.5 mr-1" />
-                      {q.send_error ? "Retry" : "Create in Jobber"}
+                      {q.send_error ? "Retry Jobber" : "Add to Jobber"}
                     </Button>
                   )}
                 </div>
