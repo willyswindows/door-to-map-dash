@@ -221,6 +221,7 @@ export function MapView() {
           supabase
             .from("pins")
             .select("id, user_id, latitude, longitude, pin_type, created_at")
+            .is("archived_at", null)
             .in("pin_type", allowedPinTypes)
             .gte("latitude", bounds.south)
             .lte("latitude", bounds.north)

@@ -178,6 +178,7 @@ export type Database = {
       }
       pins: {
         Row: {
+          archived_at: string | null
           address: string | null
           created_at: string
           id: string
@@ -191,6 +192,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          archived_at?: string | null
           address?: string | null
           created_at?: string
           id?: string
@@ -203,6 +205,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          archived_at?: string | null
           address?: string | null
           created_at?: string
           id?: string
