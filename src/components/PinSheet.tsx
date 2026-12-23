@@ -7,7 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { FileText, Send, Trash2 } from "lucide-react";
+import { CalendarClock, FileText, Send, Trash2 } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { sendChannels, sendQuoteFn, syncQuoteStatusesFn } from "@/lib/jobber.functions";
 import { QuoteSheet } from "@/components/QuoteSheet";
+import { SlotPicker, slotShort } from "@/components/SlotPicker";
 import { PLANS, type PlanType } from "@/lib/pricing";
 import { format } from "date-fns";
 
@@ -75,6 +76,7 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
       jobber_quote_url: string | null;
       jobber_plan_quote_url: string | null;
       plan_status: string | null;
+      slot_start: string | null;
       sms_sent_at: string | null;
       email_sent_at: string | null;
       created_at: string;
@@ -90,6 +92,7 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
     n.toLocaleString("en-CA", { style: "currency", currency: "CAD", minimumFractionDigits: 2 });
 
   const [sendTarget, setSendTarget] = useState<(typeof quotes)[number] | null>(null);
+  const [slotTarget, setSlotTarget] = useState<(typeof quotes)[number] | null>(null);
   const [sending, setSending] = useState(false);
 
   const handleSend = async () => {
@@ -125,7 +128,7 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
   const loadQuotes = async (pinId: string) => {
     const { data } = await supabase
       .from("quotes")
-      .select("id, first_name, last_name, phone, email, plan, first_visit_subtotal, recurring_visit_subtotal, status, send_error, sms_sent_at, email_sent_at, jobber_quote_url, jobber_plan_quote_url, plan_status, created_at")
+      .select("id, first_name, last_name, phone, email, plan, first_visit_subtotal, recurring_visit_subtotal, status, send_error, sms_sent_at, email_sent_at, jobber_quote_url, jobber_plan_quote_url, plan_status, slot_start, created_at")
       .eq("pin_id", pinId)
       .order("created_at", { ascending: false });
     setQuotes(data ?? []);
@@ -335,6 +338,17 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
                   )}
                 </div>
                 </div>
+                {(q.status === "draft" || q.status === "sent" || q.slot_start) && (
+                  <button
+                    type="button"
+                    onClick={() => setSlotTarget(q)}
+                    disabled={q.status === "approved" || q.status === "converted"}
+                    className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-primary disabled:text-muted-foreground"
+                  >
+                    <CalendarClock className="h-3.5 w-3.5" />
+                    {q.slot_start ? `Customer picked ${slotShort(q.slot_start)}` : "Pick a time"}
+                  </button>
+                )}
                 {(q.jobber_quote_url || q.jobber_plan_quote_url) && (
                   <div className="mt-2 flex flex-wrap gap-2">
                     {q.jobber_quote_url && (
@@ -372,6 +386,15 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
           </div>
         )}
       </SheetContent>
+      {slotTarget && (
+        <SlotPicker
+          quoteId={slotTarget.id}
+          current={slotTarget.slot_start}
+          open
+          onClose={() => setSlotTarget(null)}
+          onSaved={() => existing?.id && void loadQuotes(existing.id)}
+        />
+      )}
       <AlertDialog open={sendTarget !== null} onOpenChange={(v) => !v && !sending && setSendTarget(null)}>
         <AlertDialogContent className="z-[1200]">
           {sendTarget && (() => {

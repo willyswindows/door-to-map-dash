@@ -1,3 +1,4 @@
+import { slotLabel } from "./schedule";
 import { createServerFn } from "@tanstack/react-start";
 import { JOBBER_AUTHORIZE_URL, JOBBER_CLIENT_ID, adminDb, isAdmin, jobberGql, requireUser } from "@/lib/jobber.server";
 import { GOOGLE_AUTHORIZE_URL, GOOGLE_SCOPES, googleClientId, sendGmail } from "@/lib/google.server";
@@ -302,7 +303,9 @@ export async function performSend(data: SendQuoteInput): Promise<SendQuoteResult
 
   const { data: rep } = await adminDb().from("profiles").select("full_name, email").eq("id", quote.user_id).maybeSingle();
   const repName = rep?.full_name || rep?.email || "a Willy's rep";
-  const note = `Door-to-door quote by ${repName} (Field Sales app).`;
+  const note =
+    `Door-to-door quote by ${repName} (Field Sales app).` +
+    (quote.slot_start ? ` Customer picked: ${slotLabel(quote.slot_start)}. Book this when approved.` : "");
 
   // Each step is skipped if an earlier attempt already got that far.
   try {

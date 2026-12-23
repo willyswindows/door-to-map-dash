@@ -247,6 +247,87 @@ export type Database = {
         }
         Relationships: []
       }
+      crews: {
+        Row: {
+          id: string
+          name: string
+          members: Json
+          work_days: number[]
+          day_start: string
+          day_end: string
+          active: boolean
+          sort: number
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          name: string
+          members?: Json
+          work_days?: number[]
+          day_start?: string
+          day_end?: string
+          active?: boolean
+          sort?: number
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          name?: string
+          members?: Json
+          work_days?: number[]
+          day_start?: string
+          day_end?: string
+          active?: boolean
+          sort?: number
+          created_at?: string
+        }
+        Relationships: []
+      }
+      schedule_visits: {
+        Row: {
+          id: string
+          start_at: string
+          end_at: string | null
+          all_day: boolean
+          user_ids: string[]
+          city: string | null
+          lat: number | null
+          lng: number | null
+          value: number
+          synced_at: string
+        }
+        Insert: {
+          id: string
+          start_at: string
+          end_at?: string | null
+          all_day?: boolean
+          user_ids?: string[]
+          city?: string | null
+          lat?: number | null
+          lng?: number | null
+          value?: number
+          synced_at?: string
+        }
+        Update: {
+          id?: string
+          start_at?: string
+          end_at?: string | null
+          all_day?: boolean
+          user_ids?: string[]
+          city?: string | null
+          lat?: number | null
+          lng?: number | null
+          value?: number
+          synced_at?: string
+        }
+        Relationships: []
+      }
+      schedule_sync: {
+        Row: { id: number; synced_at: string | null; range_start: string | null; range_end: string | null }
+        Insert: { id?: number; synced_at?: string | null; range_start?: string | null; range_end?: string | null }
+        Update: { id?: number; synced_at?: string | null; range_start?: string | null; range_end?: string | null }
+        Relationships: []
+      }
       quotes: {
         Row: {
           sms_sent_at: string | null
@@ -256,6 +337,9 @@ export type Database = {
           jobber_plan_quote_id: string | null
           jobber_plan_quote_url: string | null
           plan_status: string | null
+          slot_start: string | null
+          slot_end: string | null
+          slot_crew_id: string | null
           address: string | null
           annual_subtotal: number
           closed_at: string | null
@@ -292,6 +376,9 @@ export type Database = {
           jobber_plan_quote_id?: string | null
           jobber_plan_quote_url?: string | null
           plan_status?: string | null
+          slot_start?: string | null
+          slot_end?: string | null
+          slot_crew_id?: string | null
           address?: string | null
           annual_subtotal: number
           closed_at?: string | null
@@ -327,6 +414,9 @@ export type Database = {
           jobber_plan_quote_id?: string | null
           jobber_plan_quote_url?: string | null
           plan_status?: string | null
+          slot_start?: string | null
+          slot_end?: string | null
+          slot_crew_id?: string | null
           address?: string | null
           annual_subtotal?: number
           closed_at?: string | null

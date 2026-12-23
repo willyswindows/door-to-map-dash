@@ -1,10 +1,10 @@
 import { Link, useLocation } from "@tanstack/react-router";
-import { Map, ListOrdered, User, Users, MapPin, TrendingUp } from "lucide-react";
+import { Map, ListOrdered, User, Users, MapPin, TrendingUp, CalendarDays } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
 
 type Tab = {
-  to: "/" | "/activity" | "/kpis" | "/profile" | "/team" | "/zones";
+  to: "/" | "/schedule" | "/activity" | "/kpis" | "/profile" | "/team" | "/zones";
   label: string;
   icon: typeof Map;
   exact?: boolean;
@@ -12,6 +12,7 @@ type Tab = {
 
 const baseTabs: Tab[] = [
   { to: "/", label: "Map", icon: Map, exact: true },
+  { to: "/schedule", label: "Schedule", icon: CalendarDays },
   { to: "/activity", label: "Activity", icon: ListOrdered },
   { to: "/kpis", label: "KPIs", icon: TrendingUp },
   { to: "/profile", label: "Profile", icon: User },
