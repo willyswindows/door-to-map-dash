@@ -253,6 +253,9 @@ export type Database = {
           email_sent_at: string | null
           send_error: string | null
           jobber_quote_url: string | null
+          jobber_plan_quote_id: string | null
+          jobber_plan_quote_url: string | null
+          plan_status: string | null
           address: string | null
           annual_subtotal: number
           closed_at: string | null
@@ -286,6 +289,9 @@ export type Database = {
           email_sent_at?: string | null
           send_error?: string | null
           jobber_quote_url?: string | null
+          jobber_plan_quote_id?: string | null
+          jobber_plan_quote_url?: string | null
+          plan_status?: string | null
           address?: string | null
           annual_subtotal: number
           closed_at?: string | null
@@ -318,6 +324,9 @@ export type Database = {
           email_sent_at?: string | null
           send_error?: string | null
           jobber_quote_url?: string | null
+          jobber_plan_quote_id?: string | null
+          jobber_plan_quote_url?: string | null
+          plan_status?: string | null
           address?: string | null
           annual_subtotal?: number
           closed_at?: string | null

@@ -73,6 +73,8 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
       status: string;
       send_error: string | null;
       jobber_quote_url: string | null;
+      jobber_plan_quote_url: string | null;
+      plan_status: string | null;
       sms_sent_at: string | null;
       email_sent_at: string | null;
       created_at: string;
@@ -105,6 +107,7 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
       if (res.ok) {
         toast.success("Quote created in Jobber. Tap Send there to send it to the customer.");
         if (res.jobberUrl) window.open(res.jobberUrl, "_blank");
+        if (res.jobberPlanUrl) toast.info("This is a plan: send the plan agreement from Jobber too (Open plan).");
       } else {
         toast.error(res.error ?? "Couldn't send the quote.");
       }
@@ -121,12 +124,15 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
   const loadQuotes = async (pinId: string) => {
     const { data } = await supabase
       .from("quotes")
-      .select("id, first_name, last_name, phone, email, plan, first_visit_subtotal, recurring_visit_subtotal, status, send_error, sms_sent_at, email_sent_at, jobber_quote_url, created_at")
+      .select("id, first_name, last_name, phone, email, plan, first_visit_subtotal, recurring_visit_subtotal, status, send_error, sms_sent_at, email_sent_at, jobber_quote_url, jobber_plan_quote_url, plan_status, created_at")
       .eq("pin_id", pinId)
       .order("created_at", { ascending: false });
     setQuotes(data ?? []);
     // Pull the latest status from Jobber for quotes that are waiting on a send or an approval.
-    const pending = (data ?? []).filter((q) => q.jobber_quote_url && (q.status === "draft" || q.status === "sent"));
+    const open = (st: string | null) => !st || st === "draft" || st === "sent";
+    const pending = (data ?? []).filter(
+      (q) => (q.jobber_quote_url && open(q.status)) || (q.jobber_plan_quote_url && open(q.plan_status)),
+    );
     if (pending.length && !syncing) {
       const { data: sess } = await supabase.auth.getSession();
       const token = sess.session?.access_token;
@@ -296,22 +302,16 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
               Build quote
             </Button>
             {quotes.map((q) => (
-              <div key={q.id} className="flex items-center justify-between rounded-lg border border-border px-3 py-2 text-sm">
+              <div key={q.id} className="rounded-lg border border-border px-3 py-2 text-sm">
+                <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
                   <div className="font-medium truncate">
                     {q.first_name} {q.last_name ?? ""}
                   </div>
                   <div className="text-xs text-muted-foreground">
-                    {PLANS[q.plan as PlanType]?.label ?? q.plan} · {format(new Date(q.created_at), "MMM d")} ·{" "}
-                    {q.status === "draft"
-                      ? q.jobber_quote_url
-                        ? "In Jobber — not sent yet"
-                        : "Draft"
-                      : q.status.charAt(0).toUpperCase() + q.status.slice(1)}
+                    {PLANS[q.plan as PlanType]?.label ?? q.plan} · {format(new Date(q.created_at), "MMM d")}
                   </div>
                   {q.send_error && <div className="text-[11px] text-destructive mt-0.5 line-clamp-2">{q.send_error}</div>}
-                  <div className="hidden">
-                  </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <div className="tabular-nums text-right leading-tight">
@@ -320,14 +320,7 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
                       <div className="text-[11px] text-muted-foreground">({fmt$(arrOf(q)!)} A.R.R.)</div>
                     )}
                   </div>
-                  {q.status === "draft" && q.jobber_quote_url ? (
-                    <Button asChild type="button" size="sm" variant="secondary" className="h-8">
-                      <a href={q.jobber_quote_url} target="_blank" rel="noreferrer">
-                        <Send className="h-3.5 w-3.5 mr-1" />
-                        Open in Jobber
-                      </a>
-                    </Button>
-                  ) : q.status === "draft" ? (
+                  {needsCreate(q) && (
                     <Button
                       type="button"
                       size="sm"
@@ -338,18 +331,17 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
                       <Send className="h-3.5 w-3.5 mr-1" />
                       {q.send_error ? "Retry" : "Create in Jobber"}
                     </Button>
-                  ) : (
-                    <span className="text-xs font-medium text-emerald-600">
-                      {q.status === "approved"
-                        ? "Approved ✓"
-                        : q.status === "converted"
-                          ? "Booked ✓"
-                          : q.status === "lost"
-                            ? "Archived"
-                            : "Sent ✓"}
-                    </span>
                   )}
                 </div>
+                </div>
+                {(q.jobber_quote_url || q.jobber_plan_quote_url) && (
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {q.jobber_quote_url && (
+                      <JobberLink href={q.jobber_quote_url} label={q.plan === "one_time" ? "Quote" : "First visit"} status={q.status} />
+                    )}
+                    {q.jobber_plan_quote_url && <JobberLink href={q.jobber_plan_quote_url} label="Plan" status={q.plan_status} />}
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -441,5 +433,33 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
         }}
       />
     </Sheet>
+  );
+}
+
+const needsCreate = (q: { plan: string; status: string; jobber_quote_url: string | null; jobber_plan_quote_url: string | null }) =>
+  q.status === "draft" && (!q.jobber_quote_url || (q.plan !== "one_time" && !q.jobber_plan_quote_url));
+
+const STATUS_LABEL: Record<string, string> = {
+  sent: "Sent ✓",
+  approved: "Approved ✓",
+  converted: "Booked ✓",
+  lost: "Archived",
+};
+
+/** Opens one Jobber quote (where the rep taps Send) and shows its Jobber status. */
+function JobberLink({ href, label, status }: { href: string; label: string; status: string | null }) {
+  const done = status && status !== "draft";
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 h-8 text-xs font-medium ${
+        done ? "border-emerald-600/30 text-emerald-700" : "border-border bg-secondary text-secondary-foreground"
+      }`}
+    >
+      <Send className="h-3.5 w-3.5" />
+      {label}: {done ? STATUS_LABEL[status!] ?? status : "Open in Jobber to send"}
+    </a>
   );
 }

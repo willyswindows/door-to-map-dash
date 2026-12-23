@@ -27,6 +27,8 @@ export interface SendQuoteResult {
   jobberQuoteId?: string;
   /** Link that opens the quote in Jobber, where the rep taps Send. */
   jobberUrl?: string;
+  /** Plans only: the plan agreement quote (template contract + per-visit price). */
+  jobberPlanUrl?: string;
 }
 
 /** Admin-only: returns the Jobber approval page URL for connecting the company's Jobber account. */
@@ -216,101 +218,137 @@ async function sendQuoText(to: string, content: string) {
   if (!res.ok) throw new Error(`Quo text failed (${res.status}): ${(await res.text()).slice(0, 200)}`);
 }
 
+/** Jobber quote templates for the plan agreements (each holds the plan contract). */
+const PLAN_TEMPLATES: Record<string, { templateId: string; itemId: string; title: string }> = {
+  bi_annual: {
+    templateId: "Z2lkOi8vSm9iYmVyL1F1b3RlVGVtcGxhdGUvNjExMTg1",
+    itemId: "Z2lkOi8vSm9iYmVyL1Byb2R1Y3RPclNlcnZpY2UvNTE3MjA0NDI=",
+    title: "Bi Annual Service Plan - Exterior Windows",
+  },
+  quarterly: {
+    templateId: "Z2lkOi8vSm9iYmVyL1F1b3RlVGVtcGxhdGUvNjExMTY2",
+    itemId: "Z2lkOi8vSm9iYmVyL1Byb2R1Y3RPclNlcnZpY2UvNTE3MjA0MjI=",
+    title: "Quarterly Service Plan - Exterior Windows",
+  },
+};
+
+/** Line items as Jobber gets them: one per service at its total, never our per-pane / per-sq-ft rates. */
+function toJobberItems(items: any[]) {
+  return items.map((li) => ({
+    name: li.name,
+    description: li.description,
+    quantity: 1,
+    unitPrice: Number(li.total ?? li.quantity * li.unitPrice),
+    taxable: true,
+    saveToProductsAndServices: false,
+    ...(li.jobberId ? { productOrServiceId: li.jobberId } : {}),
+  }));
+}
+
+async function createJobberQuote(attributes: Record<string, unknown>, note: string) {
+  const created = await jobberGql<any>(
+    `mutation($attributes: QuoteCreateAttributes!) {
+      quoteCreate(attributes: $attributes) {
+        quote { id quoteNumber jobberWebUri }
+        userErrors { message path }
+      }
+    }`,
+    // Left as a Draft: the rep sends it from Jobber (sign-in links, bounce alerts, follow-ups).
+    { attributes: { salespersonId: JOBBER_SALES_USER_ID, taxRateId: JOBBER_GST_TAX_RATE_ID, ...attributes } },
+  );
+  const errs = created.quoteCreate?.userErrors ?? [];
+  if (errs.length) throw new Error(`Jobber quote: ${errs.map((e: any) => e.message).join("; ")}`);
+  const q = created.quoteCreate.quote;
+  // Internal note so the office can see which rep sold it (not shown to the customer).
+  await jobberGql(
+    `mutation($quoteId: EncodedId!, $input: QuoteCreateNoteInput!) {
+      quoteCreateNote(quoteId: $quoteId, input: $input) { userErrors { message } }
+    }`,
+    { quoteId: q.id, input: { message: note, pinned: true } },
+  ).catch(() => undefined);
+  if (!q.jobberWebUri) throw new Error("Jobber didn't return a link for this quote.");
+  return { id: q.id as string, url: q.jobberWebUri as string };
+}
+
 /** Shared send logic (used by the Send button, and by the admin test hook). */
 export async function performSend(data: SendQuoteInput): Promise<SendQuoteResult> {
-    let db;
-    try {
-      ({ db } = await requireUser(data.accessToken));
-    } catch {
-      return { ok: false, error: "You're signed out. Sign in again and retry." };
+  let db;
+  try {
+    ({ db } = await requireUser(data.accessToken));
+  } catch {
+    return { ok: false, error: "You're signed out. Sign in again and retry." };
+  }
+
+  // RLS: reps can only read their own quotes; admins can read all.
+  const { data: quote, error } = await db.from("quotes").select("*").eq("id", data.quoteId).maybeSingle();
+  if (error || !quote) return { ok: false, error: "Quote not found." };
+  const plan = PLAN_TEMPLATES[quote.plan];
+  const done = quote.jobber_quote_url && (!plan || quote.jobber_plan_quote_url);
+  if (done) return { ok: true, jobberQuoteId: quote.jobber_quote_id ?? undefined, jobberUrl: quote.jobber_quote_url ?? undefined, jobberPlanUrl: quote.jobber_plan_quote_url ?? undefined };
+  if (quote.status !== "draft") return { ok: false, error: "This quote has already been sent from Jobber." };
+
+  const phone = quote.phone?.trim() ? toE164(quote.phone) : null;
+  if (quote.phone?.trim() && !phone) return { ok: false, error: "That phone number doesn't look right. Fix it and try again." };
+  const email = quote.email?.trim().toLowerCase() || null;
+  if (!phone && !email) return { ok: false, error: "Add the customer's phone or email before sending." };
+
+  const { data: rep } = await adminDb().from("profiles").select("full_name, email").eq("id", quote.user_id).maybeSingle();
+  const repName = rep?.full_name || rep?.email || "a Willy's rep";
+  const note = `Door-to-door quote by ${repName} (Field Sales app).`;
+
+  // Each step is skipped if an earlier attempt already got that far.
+  try {
+    let clientId = quote.jobber_client_id as string | null;
+    let propertyId = quote.jobber_property_id as string | null;
+    if (!clientId) {
+      ({ clientId, propertyId } = await findOrCreateClient(quote));
+      await adminDb().from("quotes").update({ jobber_client_id: clientId, jobber_property_id: propertyId }).eq("id", quote.id);
+    }
+    const where = { clientId, ...(propertyId ? { propertyId } : {}) };
+
+    // 1) The first visit (for a plan: visit 1, with the plan discount and any add-ons).
+    if (!quote.jobber_quote_url) {
+      const q = await createJobberQuote(
+        { ...where, title: plan ? `${PLAN_TITLES[quote.plan]} - First Visit` : PLAN_TITLES.one_time, lineItems: toJobberItems(quote.first_visit_items as any[]) },
+        note,
+      );
+      quote.jobber_quote_id = q.id;
+      quote.jobber_quote_url = q.url;
+      await adminDb().from("quotes").update({ jobber_quote_id: q.id, jobber_quote_url: q.url }).eq("id", quote.id);
     }
 
-    // RLS: reps can only read their own quotes; admins can read all.
-    const { data: quote, error } = await db.from("quotes").select("*").eq("id", data.quoteId).maybeSingle();
-    if (error || !quote) return { ok: false, error: "Quote not found." };
-    if (quote.status !== "draft") return { ok: false, error: "This quote has already been sent from Jobber." };
-    if (quote.jobber_quote_id && quote.jobber_quote_url) {
-      return { ok: true, jobberQuoteId: quote.jobber_quote_id, jobberUrl: quote.jobber_quote_url };
+    // 2) Plans: a separate quote from the plan's template, with its contract and the per-visit plan price.
+    if (plan && !quote.jobber_plan_quote_url) {
+      const t = await jobberGql<any>(`query($id: EncodedId!) { quoteTemplate(id: $id) { disclaimer message } }`, { id: plan.templateId });
+      const contract = t.quoteTemplate?.disclaimer;
+      if (!contract) throw new Error("Couldn't load the plan contract from Jobber's quote template.");
+      const desc = (await import("./jobber-catalog.json")).default.find((c: any) => c.jobberId === plan.itemId)?.description ?? "";
+      const perVisit = Number(quote.recurring_visit_subtotal ?? 0);
+      const q = await createJobberQuote(
+        {
+          ...where,
+          title: plan.title,
+          quoteTemplateId: plan.templateId,
+          contractDisclaimer: contract,
+          ...(t.quoteTemplate?.message ? { message: t.quoteTemplate.message } : {}),
+          lineItems: [
+            { name: plan.title, description: desc, quantity: 1, unitPrice: perVisit, taxable: true, saveToProductsAndServices: false, productOrServiceId: plan.itemId },
+          ],
+        },
+        `${note} Plan agreement — price shown is per visit after the first.`,
+      );
+      quote.jobber_plan_quote_url = q.url;
+      await adminDb().from("quotes").update({ jobber_plan_quote_id: q.id, jobber_plan_quote_url: q.url }).eq("id", quote.id);
     }
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : "Couldn't create the quote in Jobber.";
+    await adminDb().from("quotes").update({ send_error: msg }).eq("id", quote.id);
+    return { ok: false, error: msg };
+  }
 
-    // Only use what the rep collected: phone → text, email → email, both → both. Never try a blank one.
-    const phone = quote.phone?.trim() ? toE164(quote.phone) : null;
-    if (quote.phone?.trim() && !phone) return { ok: false, error: "That phone number doesn't look right. Fix it and try again." };
-    const email = quote.email?.trim().toLowerCase() || null;
-    if (!phone && !email) return { ok: false, error: "Add the customer's phone or email before sending." };
-
-    const { data: rep } = await adminDb().from("profiles").select("full_name, email").eq("id", quote.user_id).maybeSingle();
-    const repName = rep?.full_name || rep?.email || "a Willy's rep";
-    const repFirst = repName.split(/\s+/)[0];
-
-    // 1) Jobber: client, property, quote marked as sent (skipped if a previous attempt got this far).
-    let jobberQuoteId = quote.jobber_quote_id;
-    let link: string | null = quote.jobber_quote_url ?? null;
-    try {
-      if (!jobberQuoteId) {
-        const { clientId, propertyId } = await findOrCreateClient(quote);
-        const items = (quote.first_visit_items as any[]).map((li) => ({
-          name: li.name,
-          description: li.description,
-          quantity: li.quantity,
-          unitPrice: li.unitPrice,
-          taxable: true,
-          saveToProductsAndServices: false,
-          ...(li.jobberId ? { productOrServiceId: li.jobberId } : {}),
-        }));
-        const created = await jobberGql<any>(
-          `mutation($attributes: QuoteCreateAttributes!) {
-            quoteCreate(attributes: $attributes) {
-              quote { id quoteNumber jobberWebUri quoteStatus }
-              userErrors { message path }
-            }
-          }`,
-          {
-            attributes: {
-              clientId,
-              ...(propertyId ? { propertyId } : {}),
-              title: PLAN_TITLES[quote.plan] ?? "Window Cleaning",
-              salespersonId: JOBBER_SALES_USER_ID,
-              taxRateId: JOBBER_GST_TAX_RATE_ID,
-              lineItems: items,
-              // Left as a Draft: the rep sends it from Jobber, so customers get Jobber's sign-in link,
-              // bounce alerts and follow-ups.
-            },
-          },
-        );
-        const errs = created.quoteCreate?.userErrors ?? [];
-        if (errs.length) throw new Error(`Jobber quote: ${errs.map((e: any) => e.message).join("; ")}`);
-        jobberQuoteId = created.quoteCreate.quote.id as string;
-        link = created.quoteCreate.quote.jobberWebUri ?? null;
-
-        await adminDb()
-          .from("quotes")
-          .update({ jobber_client_id: clientId, jobber_property_id: propertyId, jobber_quote_id: jobberQuoteId, jobber_quote_url: link })
-          .eq("id", quote.id);
-
-        // Internal note so the office can see which rep sold it (not shown to the customer).
-        await jobberGql(
-          `mutation($quoteId: EncodedId!, $input: QuoteCreateNoteInput!) {
-            quoteCreateNote(quoteId: $quoteId, input: $input) { userErrors { message } }
-          }`,
-          { quoteId: jobberQuoteId, input: { message: `Door-to-door quote by ${repName} (Field Sales app).`, pinned: true } },
-        ).catch(() => undefined);
-      }
-      if (!link) {
-        const q = await jobberGql<any>(`query($id: EncodedId!) { quote(id: $id) { jobberWebUri } }`, { id: jobberQuoteId });
-        link = q.quote?.jobberWebUri ?? null;
-        if (link) await adminDb().from("quotes").update({ jobber_quote_url: link }).eq("id", quote.id);
-      }
-      if (!link) throw new Error("Jobber didn't return a link for this quote.");
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : "Couldn't create the quote in Jobber.";
-      await adminDb().from("quotes").update({ send_error: msg }).eq("id", quote.id);
-      return { ok: false, error: msg };
-    }
-
-    // 2) Ready: the rep opens the quote in Jobber and sends it there. Status syncs back from Jobber.
-    await adminDb().from("quotes").update({ status: "draft", send_error: null }).eq("id", quote.id);
-    return { ok: true, jobberQuoteId: jobberQuoteId ?? undefined, jobberUrl: link };
+  // Ready: the rep opens the quote(s) in Jobber and sends from there. Status syncs back from Jobber.
+  await adminDb().from("quotes").update({ send_error: null }).eq("id", quote.id);
+  return { ok: true, jobberQuoteId: quote.jobber_quote_id ?? undefined, jobberUrl: quote.jobber_quote_url ?? undefined, jobberPlanUrl: quote.jobber_plan_quote_url ?? undefined };
 }
 
 export const sendQuoteFn = createServerFn({ method: "POST" })
@@ -346,19 +384,31 @@ export const syncQuoteStatusesFn = createServerFn({ method: "POST" })
     } catch {
       return { updated: 0 };
     }
-    const { data: rows } = await db.from("quotes").select("id, status, jobber_quote_id").in("id", data.quoteIds);
+    const { data: rows } = await db.from("quotes").select("id, status, plan_status, jobber_quote_id, jobber_plan_quote_id").in("id", data.quoteIds);
     let updated = 0;
+    const statusOf = async (id: string) => {
+      const q = await jobberGql<any>(`query($id: EncodedId!) { quote(id: $id) { quoteStatus } }`, { id });
+      return JOBBER_STATUS_MAP[String(q.quote?.quoteStatus ?? "").toLowerCase()];
+    };
     for (const r of rows ?? []) {
-      if (!r.jobber_quote_id) continue;
       try {
-        const q = await jobberGql<any>(`query($id: EncodedId!) { quote(id: $id) { quoteStatus } }`, { id: r.jobber_quote_id });
-        const raw = String(q.quote?.quoteStatus ?? "").toLowerCase();
-        const next = JOBBER_STATUS_MAP[raw];
-        if (next && next !== r.status) {
-          await adminDb()
-            .from("quotes")
-            .update({ status: next, ...(next === "approved" || next === "converted" ? { closed_at: new Date().toISOString() } : {}) })
-            .eq("id", r.id);
+        const patch: { status?: string; plan_status?: string; closed_at?: string } = {};
+        if (r.jobber_quote_id) {
+          const next = await statusOf(r.jobber_quote_id);
+          if (next && next !== r.status) {
+            patch.status = next;
+            if ((next === "approved" || next === "converted") && !r.jobber_plan_quote_id) patch.closed_at = new Date().toISOString();
+          }
+        }
+        if (r.jobber_plan_quote_id) {
+          const next = await statusOf(r.jobber_plan_quote_id);
+          if (next && next !== r.plan_status) {
+            patch.plan_status = next;
+            if (next === "approved" || next === "converted") patch.closed_at = new Date().toISOString();
+          }
+        }
+        if (Object.keys(patch).length) {
+          await adminDb().from("quotes").update(patch).eq("id", r.id);
           updated++;
         }
       } catch {

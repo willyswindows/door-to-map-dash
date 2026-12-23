@@ -123,7 +123,7 @@ function VisitSummary({ visit, note }: { visit: VisitPrice; note?: string }) {
         <div key={li.key} className="flex justify-between gap-3 text-xs">
           <span className="text-muted-foreground">
             {li.name}
-            {li.quantity !== 1 && <> × {li.quantity}</>}
+            {li.detail && <span className="opacity-70"> · {li.detail}</span>}
           </span>
           <span className="tabular-nums">{money(li.total)}</span>
         </div>

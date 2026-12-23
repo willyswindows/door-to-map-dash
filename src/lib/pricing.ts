@@ -100,6 +100,8 @@ export interface LineItem {
   quantity: number;
   unitPrice: number;
   total: number;
+  /** Rep-only detail (pane counts, sq ft). Never sent to Jobber, so customers can't back out the rates. */
+  detail?: string;
 }
 
 export interface VisitPrice {
@@ -124,12 +126,26 @@ export interface QuoteResult {
 const round = (n: number) => Math.round(n * 100) / 100;
 const qty = (n: number | undefined) => (n && n > 0 ? n : 0);
 
-function line(key: string, name: string, description: string, quantity: number, unitPrice: number, jobberId: string | null = null): LineItem {
-  return { key, jobberId, name, description, quantity, unitPrice, total: round(quantity * unitPrice) };
+/** Every line is quantity 1 at its total, so customers see a price per service, not our per-pane/per-sq-ft rate. */
+function line(key: string, name: string, description: string, quantity: number, unitPrice: number, jobberId: string | null = null, detail?: string): LineItem {
+  const total = round(quantity * unitPrice);
+  return { key, jobberId, name, description, quantity: 1, unitPrice: total, total, ...(detail ? { detail } : {}) };
 }
 
-function catalogLine(key: string, c: CatalogItem, quantity: number, unitPrice: number): LineItem {
-  return line(key, c.name.trim(), c.description, quantity, unitPrice, c.jobberId);
+function catalogLine(key: string, c: CatalogItem, quantity: number, unitPrice: number, detail?: string): LineItem {
+  return line(key, c.name.trim(), c.description, quantity, unitPrice, c.jobberId, detail);
+}
+
+/** Moves an included service's price into the service that includes it (e.g. windows into a house wash); the included line shows $0. */
+function bundleInto(items: LineItem[], includedKey: string, intoKey: string, intoLabel: string) {
+  const inc = items.find((i) => i.key === includedKey);
+  const into = items.find((i) => i.key === intoKey);
+  if (!inc || !into) return;
+  into.total = round(into.total + inc.total);
+  into.unitPrice = into.total;
+  inc.total = 0;
+  inc.unitPrice = 0;
+  inc.detail = [inc.detail, `included in ${intoLabel}`].filter(Boolean).join(" · ");
 }
 
 function finishVisit(label: string, items: LineItem[], plan: PlanType): VisitPrice {
@@ -140,11 +156,13 @@ function finishVisit(label: string, items: LineItem[], plan: PlanType): VisitPri
     const planLine = plan !== "one_time" ? items.find((i) => i.key === "exterior_windows") : undefined;
     if (planLine) {
       // Plans: raise the plan line's price to the minimum instead of adding a separate line.
-      planLine.unitPrice = round(planLine.unitPrice + top);
       planLine.total = round(planLine.total + top);
+      planLine.unitPrice = planLine.total;
     } else items.push(line("minimum", "Minimum Charge Adjustment", `Brings visit to the $${minimum} ${PLANS[plan].label} minimum`, 1, top));
     subtotal = minimum;
   }
+  bundleInto(items, "exterior_windows", "house_wash", "house wash");
+  bundleInto(items, "gutters", "roof", "roof clean");
   const gst = round(subtotal * RATES.gstRate);
   return { label, lineItems: items, subtotal, gst, total: round(subtotal + gst) };
 }
@@ -155,10 +173,11 @@ function exteriorWindows(input: QuoteInput, plan: PlanType, withHouseWash = fals
   const c = SOP_ITEMS.exterior[plan];
   // A house wash includes an exterior window clean at $7/pane (only on the visit the wash happens).
   const rate = withHouseWash ? RATES.exteriorPerPaneWithHouseWash : RATES.exteriorPerPane;
-  if (plan === "one_time") return [catalogLine("exterior_windows", c, panes, rate)];
+  const detail = `${panes} panes`;
+  if (plan === "one_time") return [catalogLine("exterior_windows", c, panes, rate, detail)];
   // Plans: the per-visit discount is built into the plan line's price, not shown as its own line.
   const price = Math.max(0, round(panes * rate - PLANS[plan].discountPerVisit));
-  return [catalogLine("exterior_windows", c, 1, price)];
+  return [catalogLine("exterior_windows", c, 1, price, detail)];
 }
 
 export function priceQuote(input: QuoteInput): QuoteResult {
@@ -179,31 +198,31 @@ export function priceQuote(input: QuoteInput): QuoteResult {
   const interior = qty(input.interiorPanes);
   if (interior) {
     const rate = ext ? RATES.interiorPerPaneWithExterior : RATES.interiorPerPaneAlone;
-    first.push(catalogLine("interior_windows", SOP_ITEMS.interior, interior, rate));
+    first.push(catalogLine("interior_windows", SOP_ITEMS.interior, interior, rate, `${interior} panes`));
   }
 
   const gutterFt = qty(input.gutterLinearFt);
   if (gutterFt) {
-    first.push(catalogLine("gutters", SOP_ITEMS.gutters[input.gutterType ?? "interior"], gutterFt, RATES.gutterPerLinearFt));
+    first.push(catalogLine("gutters", SOP_ITEMS.gutters[input.gutterType ?? "interior"], gutterFt, RATES.gutterPerLinearFt, `${gutterFt} ft`));
   }
 
   const roof = qty(input.roofSqFt);
   if (roof) {
-    first.push(catalogLine("roof", SOP_ITEMS.roof, roof, RATES.roofPerSqFt));
+    first.push(catalogLine("roof", SOP_ITEMS.roof, roof, RATES.roofPerSqFt, `${roof.toLocaleString()} sq ft`));
   }
 
   const washSqFt = qty(input.houseWashSqFt);
   const stories = qty(input.houseWashStories);
   if (washSqFt && stories) {
     first.push(
-      catalogLine("house_wash", SOP_ITEMS.houseWash[input.sidingType ?? "vinyl"], washSqFt, round(RATES.houseWashPerSqFtPerStory * stories)),
+      catalogLine("house_wash", SOP_ITEMS.houseWash[input.sidingType ?? "vinyl"], washSqFt, round(RATES.houseWashPerSqFtPerStory * stories), `${washSqFt.toLocaleString()} sq ft · ${stories} ${stories === 1 ? "story" : "stories"}`),
     );
   }
 
   for (const a of input.addOns ?? []) {
     const c = CATALOG.find((x) => x.jobberId === a.jobberId);
     if (!c || !(a.quantity > 0)) continue;
-    first.push(catalogLine(`addon_${c.jobberId}`, c, a.quantity, c.defaultPrice));
+    first.push(catalogLine(`addon_${c.jobberId}`, c, a.quantity, c.defaultPrice, a.quantity > 1 ? `× ${a.quantity}` : undefined));
   }
 
   if (!first.length) errors.push("Add at least one service.");
