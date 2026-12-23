@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { isAdmin, jobberGql, requireUser } from "@/lib/jobber.server";
 import { performSend } from "@/lib/jobber.functions";
 import { performFindSlots, syncSchedule } from "@/lib/schedule.functions";
+import { bookApprovedQuote } from "@/lib/booking.server";
 import { adminDb } from "@/lib/jobber.server";
 
 // TEMPORARY admin-only diagnostic: reports what this Jobber API version supports
@@ -16,6 +17,15 @@ export const Route = createFileRoute("/api/jobber/probe")({
           const { user } = await requireUser(token);
           if (!(await isAdmin(user.id))) return new Response("Forbidden", { status: 403 });
 
+          // Runs the same booking the QUOTE_APPROVED webhook does (Jobber has no API to approve a quote).
+          const bookId = new URL(request.url).searchParams.get("book");
+          if (bookId) {
+            try {
+              return Response.json({ result: await bookApprovedQuote(bookId) });
+            } catch (e) {
+              return Response.json({ error: e instanceof Error ? e.message : String(e) });
+            }
+          }
           const slotsId = new URL(request.url).searchParams.get("slots");
           if (slotsId) return Response.json(await performFindSlots(token, slotsId));
           if (new URL(request.url).searchParams.get("sync")) {
