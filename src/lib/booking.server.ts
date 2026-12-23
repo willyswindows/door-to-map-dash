@@ -63,7 +63,26 @@ export async function bookApprovedQuote(jobberQuoteId: string): Promise<string> 
   }
 
   // Office may have converted it by hand already: don't double-book.
-  const jq = await jobberGql<any>(`query($id: EncodedId!) { quote(id: $id) { jobs(first: 1) { nodes { id } } } }`, { id: jobberQuoteId });
+  const jq = await jobberGql<any>(
+    `query($id: EncodedId!) { quote(id: $id) {
+      title
+      jobs(first: 1) { nodes { id } }
+      lineItems(first: 50) { nodes { id name description quantity unitPrice taxable linkedProductOrService { id } } }
+    } }`,
+    { id: jobberQuoteId },
+  );
+  // Jobber doesn't copy line items from the quote by itself, so pass them (linked back to the quote's lines).
+  const lineItems = (jq.quote?.lineItems?.nodes ?? []).map((l: any) => ({
+    quoteLineItemId: l.id,
+    name: l.name,
+    description: l.description ?? "",
+    quantity: l.quantity,
+    unitPrice: l.unitPrice,
+    taxable: l.taxable,
+    saveToProductsAndServices: false,
+    ...(l.linkedProductOrService?.id ? { productOrServiceId: l.linkedProductOrService.id } : {}),
+  }));
+  const title = jq.quote?.title ?? undefined;
   const existingJob = jq.quote?.jobs?.nodes?.[0]?.id;
   if (existingJob) {
     await note(quote.id, "Already converted to a job in Jobber.", isPlanQuote ? { jobber_plan_job_id: existingJob } : { jobber_job_id: existingJob });
@@ -110,6 +129,8 @@ export async function bookApprovedQuote(jobberQuoteId: string): Promise<string> 
         input: {
           quoteId: jobberQuoteId,
           ...(quote.jobber_property_id ? { propertyId: quote.jobber_property_id } : {}),
+          ...(title ? { title } : {}),
+          lineItems,
           timeframe: { startAt: date },
           scheduling: { createVisits: true, notifyTeam: false, assignedTo, startTime: localTime(quote.slot_start), endTime: localTime(quote.slot_end) },
           invoicing: { invoicingType: "FIXED_PRICE", invoicingSchedule: "ON_COMPLETION" },
@@ -131,6 +152,8 @@ export async function bookApprovedQuote(jobberQuoteId: string): Promise<string> 
         input: {
           quoteId: jobberQuoteId,
           ...(quote.jobber_property_id ? { propertyId: quote.jobber_property_id } : {}),
+          ...(title ? { title } : {}),
+          lineItems,
           timeframe: { startAt: start, durationUnits: "YEARS", durationValue: 5 },
           scheduling: { createVisits: true, notifyTeam: false, recurrence: planRule(start, months) },
           invoicing: { invoicingType: "VISIT_BASED", invoicingSchedule: "PER_VISIT" },
