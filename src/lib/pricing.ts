@@ -153,12 +153,11 @@ function finishVisit(label: string, items: LineItem[], plan: PlanType): VisitPri
   const minimum = PLANS[plan].minimumVisit;
   if (subtotal > 0 && subtotal < minimum) {
     const top = round(minimum - subtotal);
-    const planLine = plan !== "one_time" ? items.find((i) => i.key === "exterior_windows") : undefined;
-    if (planLine) {
-      // Plans: raise the plan line's price to the minimum instead of adding a separate line.
-      planLine.total = round(planLine.total + top);
-      planLine.unitPrice = planLine.total;
-    } else items.push(line("minimum", "Minimum Charge Adjustment", `Brings visit to the $${minimum} ${PLANS[plan].label} minimum`, 1, top));
+    // Never shown as its own line: the top-up goes into the windows line (or the biggest service).
+    const target = items.find((i) => i.key === "exterior_windows") ?? [...items].sort((x, y) => y.total - x.total)[0];
+    target.total = round(target.total + top);
+    target.unitPrice = target.total;
+    target.detail = [target.detail, `incl. $${top} to reach $${minimum} minimum`].filter(Boolean).join(" · ");
     subtotal = minimum;
   }
   bundleInto(items, "exterior_windows", "house_wash", "house wash");

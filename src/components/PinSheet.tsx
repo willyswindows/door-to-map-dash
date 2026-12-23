@@ -106,8 +106,9 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
       const res = await sendQuoteFn({ data: { quoteId: sendTarget.id, accessToken: token } });
       if (res.ok) {
         toast.success("Quote created in Jobber. Tap Send there to send it to the customer.");
-        if (res.jobberUrl) window.open(res.jobberUrl, "_blank");
-        if (res.jobberPlanUrl) toast.info("This is a plan: send the plan agreement from Jobber too (Open plan).");
+        const first = res.jobberUrl ?? res.jobberPlanUrl;
+        if (first) window.open(first, "_blank");
+        if (res.jobberUrl && res.jobberPlanUrl) toast.info("Two quotes: send the first visit AND the plan agreement from Jobber.");
       } else {
         toast.error(res.error ?? "Couldn't send the quote.");
       }
@@ -437,7 +438,7 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
 }
 
 const needsCreate = (q: { plan: string; status: string; jobber_quote_url: string | null; jobber_plan_quote_url: string | null }) =>
-  q.status === "draft" && (!q.jobber_quote_url || (q.plan !== "one_time" && !q.jobber_plan_quote_url));
+  q.status === "draft" && (q.plan === "one_time" ? !q.jobber_quote_url : !q.jobber_plan_quote_url);
 
 const STATUS_LABEL: Record<string, string> = {
   sent: "Sent ✓",

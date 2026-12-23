@@ -283,7 +283,15 @@ export async function performSend(data: SendQuoteInput): Promise<SendQuoteResult
   const { data: quote, error } = await db.from("quotes").select("*").eq("id", data.quoteId).maybeSingle();
   if (error || !quote) return { ok: false, error: "Quote not found." };
   const plan = PLAN_TEMPLATES[quote.plan];
-  const done = quote.jobber_quote_url && (!plan || quote.jobber_plan_quote_url);
+  // A plan only needs its own first-visit quote when visit 1 includes other services (house wash, add-ons, …).
+  // A windows-only plan is just the plan quote: every visit is the same price.
+  const firstItems = (quote.first_visit_items as any[]) ?? [];
+  const firstVisitQuote =
+    !plan ||
+    firstItems.some((li) => li.key !== "exterior_windows") ||
+    Number(quote.first_visit_subtotal) !== Number(quote.recurring_visit_subtotal);
+  // The plan quote is created last, so once it exists everything is done.
+  const done = plan ? !!quote.jobber_plan_quote_url : !!quote.jobber_quote_url;
   if (done) return { ok: true, jobberQuoteId: quote.jobber_quote_id ?? undefined, jobberUrl: quote.jobber_quote_url ?? undefined, jobberPlanUrl: quote.jobber_plan_quote_url ?? undefined };
   if (quote.status !== "draft") return { ok: false, error: "This quote has already been sent from Jobber." };
 
@@ -307,7 +315,7 @@ export async function performSend(data: SendQuoteInput): Promise<SendQuoteResult
     const where = { clientId, ...(propertyId ? { propertyId } : {}) };
 
     // 1) The first visit (for a plan: visit 1, with the plan discount and any add-ons).
-    if (!quote.jobber_quote_url) {
+    if (firstVisitQuote && !quote.jobber_quote_url) {
       const q = await createJobberQuote(
         { ...where, title: plan ? `${PLAN_TITLES[quote.plan]} - First Visit` : PLAN_TITLES.one_time, lineItems: toJobberItems(quote.first_visit_items as any[]) },
         note,
