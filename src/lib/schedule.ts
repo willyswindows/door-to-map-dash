@@ -41,6 +41,13 @@ export interface Visit {
   city: string | null;
   value: number;
 }
+/** A person's time off (or everyone's, when jobberUserId is null), inclusive local dates. */
+export interface TimeOff {
+  jobberUserId: string | null;
+  start_date: string;
+  end_date: string;
+}
+
 export interface Slot {
   date: string; // YYYY-MM-DD (local)
   start: string; // ISO
@@ -132,8 +139,71 @@ export function jobMinutes(value: number, crew: Crew): number {
   return Math.max(60, Math.ceil(raw / STEP_MIN) * STEP_MIN);
 }
 
-function crewWorks(crew: Crew, date: string) {
-  return crew.members.length > 0 && crew.work_days.includes(weekdayOf(date));
+// ---------- days off ----------
+
+function nthWeekday(year: number, month: number, weekday: number, n: number): string {
+  const first = new Date(Date.UTC(year, month - 1, 1)).getUTCDay();
+  const day = 1 + ((weekday - first + 7) % 7) + (n - 1) * 7;
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+function easter(year: number): string {
+  // Anonymous Gregorian algorithm.
+  const a = year % 19, b = Math.floor(year / 100), c = year % 100, d = Math.floor(b / 4), e = b % 4;
+  const f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31), day = ((h + l - 7 * m + 114) % 31) + 1;
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+const holidayCache = new Map<number, Map<string, string>>();
+/** BC statutory holidays (plus the Monday after one that lands on a Sunday). */
+export function bcStatHolidays(year: number): Map<string, string> {
+  if (holidayCache.has(year)) return holidayCache.get(year)!;
+  const h = new Map<string, string>();
+  const fixed: [string, string][] = [
+    [`${year}-01-01`, "New Year's Day"],
+    [`${year}-07-01`, "Canada Day"],
+    [`${year}-09-30`, "Truth and Reconciliation Day"],
+    [`${year}-11-11`, "Remembrance Day"],
+    [`${year}-12-25`, "Christmas Day"],
+  ];
+  for (const [d, n] of fixed) {
+    h.set(d, n);
+    if (weekdayOf(d) === 0) h.set(addDays(d, 1), `${n} (observed)`);
+  }
+  h.set(nthWeekday(year, 2, 1, 3), "Family Day");
+  h.set(addDays(easter(year), -2), "Good Friday");
+  // Victoria Day: the Monday before May 25.
+  let v = `${year}-05-24`;
+  while (weekdayOf(v) !== 1) v = addDays(v, -1);
+  h.set(v, "Victoria Day");
+  h.set(nthWeekday(year, 8, 1, 1), "BC Day");
+  h.set(nthWeekday(year, 9, 1, 1), "Labour Day");
+  h.set(nthWeekday(year, 10, 1, 2), "Thanksgiving");
+  holidayCache.set(year, h);
+  return h;
+}
+
+export function holidayName(date: string): string | null {
+  return bcStatHolidays(Number(date.slice(0, 4))).get(date) ?? null;
+}
+
+const offOn = (timeOff: TimeOff[], date: string) => timeOff.filter((t) => t.start_date <= date && date <= t.end_date);
+
+/**
+ * Crews as they actually work on a date: none on stat holidays or company days off; people on time off are
+ * removed (a 2-person crew with one person off works as a solo crew); crews with nobody left are dropped.
+ */
+export function crewsOn(crews: Crew[], date: string, timeOff: TimeOff[] = []): Crew[] {
+  if (holidayName(date)) return [];
+  const off = offOn(timeOff, date);
+  if (off.some((t) => t.jobberUserId === null)) return [];
+  const wd = weekdayOf(date);
+  return crews
+    .filter((c) => c.work_days.includes(wd))
+    .map((c) => ({ ...c, members: c.members.filter((m) => !off.some((t) => t.jobberUserId === m.jobberUserId)) }))
+    .filter((c) => c.members.length > 0);
 }
 
 // ---------- assigning Jobber visits to crews ----------
@@ -218,6 +288,7 @@ export interface FindSlotsInput {
   value: number;
   /** First day to consider (local date). */
   fromDate: string;
+  timeOff?: TimeOff[];
   days?: number;
   count?: number;
 }
@@ -242,7 +313,7 @@ export function findSlots(input: FindSlotsInput): Slot[] {
 
   for (let i = 0; i < days && out.length < count; i++) {
     const date = addDays(fromDate, i);
-    const working = crews.filter((c) => crewWorks(c, date));
+    const working = crewsOn(crews, date, input.timeOff);
     if (!working.length) continue;
     const assigned = assignToCrews(byDate.get(date) ?? [], working);
 
@@ -283,17 +354,32 @@ export function findSlots(input: FindSlotsInput): Slot[] {
 }
 
 /** Schedule for display: per day, per crew, busy blocks with city only (no names or prices). */
-export function scheduleView(crews: Crew[], visits: Visit[], fromDate: string, days: number) {
-  const out: { date: string; crews: { crewId: string; crewName: string; blocks: Block[] }[] }[] = [];
+export function scheduleView(crews: Crew[], visits: Visit[], fromDate: string, days: number, timeOff: TimeOff[] = []) {
+  const out: {
+    date: string;
+    holiday: string | null;
+    off: string[];
+    crews: { crewId: string; crewName: string; people: string; blocks: Block[] }[];
+  }[] = [];
+  const names = new Map(crews.flatMap((c) => c.members.map((m) => [m.jobberUserId, m.name.split(" ")[0]] as const)));
   for (let i = 0; i < days; i++) {
     const date = addDays(fromDate, i);
     const dayVisits = visits.filter((v) => localDate(v.start) === date);
-    const working = crews.filter((c) => crewWorks(c, date));
-    if (!working.length && !dayVisits.length) continue;
+    const working = crewsOn(crews, date, timeOff);
+    const off = offOn(timeOff, date).map((t) => (t.jobberUserId ? names.get(t.jobberUserId) ?? "Someone" : "Everyone"));
+    const holiday = holidayName(date);
+    if (!working.length && !dayVisits.length && !holiday && !off.length) continue;
     const assigned = assignToCrews(dayVisits, working);
     out.push({
       date,
-      crews: working.map((c) => ({ crewId: c.id, crewName: c.name, blocks: busyBlocks(c, date, assigned.get(c.id) ?? []) })),
+      holiday,
+      off: [...new Set(off)],
+      crews: working.map((c) => ({
+        crewId: c.id,
+        crewName: c.name,
+        people: c.members.map((m) => m.name.split(" ")[0]).join(" + "),
+        blocks: busyBlocks(c, date, assigned.get(c.id) ?? []),
+      })),
     });
   }
   return out;
@@ -307,3 +393,33 @@ export function slotLabel(startIso: string): string {
     .replace(" PM", " pm");
 }
 
+
+/** Re-checks one picked time against the latest schedule (distance, dollars, overlaps, holidays, time off). */
+export function slotStillFits(input: {
+  crews: Crew[];
+  visits: Visit[];
+  timeOff?: TimeOff[];
+  crewId: string;
+  start: string;
+  end: string;
+  lat: number;
+  lng: number;
+  value: number;
+}): { ok: true } | { ok: false; reason: string } {
+  const date = localDate(new Date(input.start));
+  const holiday = holidayName(date);
+  if (holiday) return { ok: false, reason: `${holiday} is a stat holiday.` };
+  const working = crewsOn(input.crews, date, input.timeOff);
+  const crew = working.find((c) => c.id === input.crewId);
+  if (!crew) return { ok: false, reason: "That crew isn't working that day anymore." };
+  const list = assignToCrews(input.visits.filter((v) => localDate(v.start) === date), working).get(crew.id) ?? [];
+  if (list.some((v) => v.lat != null && v.lng != null && km(input.lat, input.lng, v.lat, v.lng) > MAX_KM))
+    return { ok: false, reason: "The crew is now booked in another area that day." };
+  if (list.reduce((s, v) => s + v.value, 0) + input.value > crew.members.length * DOLLARS_PER_PERSON_DAY)
+    return { ok: false, reason: "The crew's day is now full." };
+  const s0 = Date.parse(input.start) - BUFFER_MIN * MIN;
+  const e0 = Date.parse(input.end) + BUFFER_MIN * MIN;
+  if (Date.parse(input.end) > zoned(date, crew.day_end).getTime()) return { ok: false, reason: "That time now runs past the end of the crew's day." };
+  const clash = busyBlocks(crew, date, list).some((b) => Date.parse(b.start) < e0 && Date.parse(b.end) > s0);
+  return clash ? { ok: false, reason: "That time was just taken." } : { ok: true };
+}

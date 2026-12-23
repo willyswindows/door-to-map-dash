@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { CrewsEditor } from "@/components/CrewsEditor";
+import { SchedulingAdmin } from "@/components/SchedulingAdmin";
 import { startGoogleConnectFn, startJobberConnectFn } from "@/lib/jobber.functions";
 import { useAuth, ROLE_LABELS } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -172,7 +172,7 @@ function ProfilePage() {
         </section>
       )}
 
-      {isAdmin && <CrewsEditor />}
+      {isAdmin && <SchedulingAdmin />}
 
       {/* Integrations — skeleton/placeholder UI */}
       <section className="mt-6">

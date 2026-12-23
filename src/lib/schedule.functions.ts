@@ -1,7 +1,9 @@
 import { createServerFn } from "@tanstack/react-start";
 import { adminDb, isAdmin, jobberGql, requireUser } from "./jobber.server";
-import { addDays, findSlots, localDate, scheduleView, slotLabel, type Crew, type Slot, type Visit } from "./schedule";
+import { zoned } from "./schedule";
+import { addDays, findSlots, localDate, scheduleView, slotLabel, slotStillFits, type TimeOff, type Crew, type Slot, type Visit } from "./schedule";
 
+/** Jobber webhooks keep the copy live; this full re-sync is only a safety net. */
 const SYNC_EVERY_MIN = 10;
 const WEEKS_AHEAD = 9;
 
@@ -12,74 +14,103 @@ const authOnly = (input: unknown): Auth => {
   return { accessToken: v.accessToken };
 };
 
-/** Copies upcoming Jobber visits (time, techs, city, location, $) into schedule_visits, at most every 10 minutes. */
+const VISIT_FIELDS = `id startAt endAt allDay
+  assignedUsers { nodes { id } }
+  property { address { city coordinates { latitude longitude } } }
+  lineItems(first: 15) { nodes { totalPrice } }`;
+
+function visitRow(v: any) {
+  const c = v.property?.address?.coordinates;
+  return {
+    id: v.id as string,
+    start_at: v.startAt as string,
+    end_at: (v.endAt as string) ?? null,
+    all_day: !!v.allDay,
+    user_ids: (v.assignedUsers?.nodes ?? []).map((u: any) => u.id as string),
+    city: (v.property?.address?.city as string) ?? null,
+    lat: (c?.latitude as number) ?? null,
+    lng: (c?.longitude as number) ?? null,
+    value: (v.lineItems?.nodes ?? []).reduce((s: number, l: any) => s + Number(l.totalPrice ?? 0), 0),
+    synced_at: new Date().toISOString(),
+  };
+}
+
+async function gqlRetry<T>(query: string, variables: Record<string, unknown>): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await jobberGql<T>(query, variables);
+    } catch (e) {
+      // Jobber rate limit: wait and retry a few times.
+      if (attempt < 4 && String(e).includes("Throttled")) await new Promise((r) => setTimeout(r, 2500 * (attempt + 1)));
+      else throw e;
+    }
+  }
+}
+
+/** Replaces the copy of Jobber visits between two instants with what Jobber has now. */
+async function syncRange(after: string, before: string) {
+  const rows: ReturnType<typeof visitRow>[] = [];
+  let cursor: string | null = null;
+  for (let page = 0; page < 40; page++) {
+    const res: any = await gqlRetry<any>(
+      `query($after: String, $filter: VisitFilterAttributes) {
+        visits(first: 40, after: $after, filter: $filter) { nodes { ${VISIT_FIELDS} } pageInfo { hasNextPage endCursor } }
+      }`,
+      { after: cursor, filter: { startAt: { after, before } } },
+    );
+    rows.push(...res.visits.nodes.map(visitRow));
+    if (!res.visits.pageInfo.hasNextPage) break;
+    cursor = res.visits.pageInfo.endCursor;
+  }
+  const db = adminDb();
+  // Visits moved or deleted in Jobber disappear here too.
+  await db.from("schedule_visits").delete().gte("start_at", after).lt("start_at", before);
+  for (let i = 0; i < rows.length; i += 200) await db.from("schedule_visits").upsert(rows.slice(i, i + 200));
+}
+
+/** Full copy of the next 9 weeks, at most every 10 minutes (or when forced). */
 export async function syncSchedule(force = false) {
   const db = adminDb();
   const { data: meta } = await db.from("schedule_sync").select("*").eq("id", 1).maybeSingle();
   if (!force && meta?.synced_at && Date.now() - Date.parse(meta.synced_at) < SYNC_EVERY_MIN * 60_000) return meta.synced_at;
-
   const today = localDate(new Date());
-  const after = `${today}T00:00:00-08:00`;
-  const before = `${addDays(today, WEEKS_AHEAD * 7)}T00:00:00-08:00`;
-  const rows: any[] = [];
-  let cursor: string | null = null;
-  for (let page = 0; page < 40; page++) {
-    let res: any;
-    for (let attempt = 0; ; attempt++) {
-      try {
-        res = await jobberGql<any>(
-          `query($after: String, $filter: VisitFilterAttributes) {
-            visits(first: 40, after: $after, filter: $filter) {
-              nodes {
-                id startAt endAt allDay
-                assignedUsers { nodes { id } }
-                property { address { city coordinates { latitude longitude } } }
-                lineItems(first: 15) { nodes { totalPrice } }
-              }
-              pageInfo { hasNextPage endCursor }
-            }
-          }`,
-          { after: cursor, filter: { startAt: { after, before } } },
-        );
-        break;
-      } catch (e) {
-        // Jobber rate limit: wait and retry a few times.
-        if (attempt < 4 && String(e).includes("Throttled")) await new Promise((r) => setTimeout(r, 2500 * (attempt + 1)));
-        else throw e;
-      }
-    }
-    for (const v of res.visits.nodes) {
-      const c = v.property?.address?.coordinates;
-      rows.push({
-        id: v.id,
-        start_at: v.startAt,
-        end_at: v.endAt,
-        all_day: !!v.allDay,
-        user_ids: (v.assignedUsers?.nodes ?? []).map((u: any) => u.id),
-        city: v.property?.address?.city ?? null,
-        lat: c?.latitude ?? null,
-        lng: c?.longitude ?? null,
-        value: (v.lineItems?.nodes ?? []).reduce((s: number, l: any) => s + Number(l.totalPrice ?? 0), 0),
-        synced_at: new Date().toISOString(),
-      });
-    }
-    if (!res.visits.pageInfo.hasNextPage) break;
-    cursor = res.visits.pageInfo.endCursor;
-  }
-  // Replace the window: visits moved or deleted in Jobber disappear here too.
-  await db.from("schedule_visits").delete().gte("start_at", after);
-  for (let i = 0; i < rows.length; i += 200) await db.from("schedule_visits").upsert(rows.slice(i, i + 200));
+  const after = zonedIso(today);
+  const before = zonedIso(addDays(today, WEEKS_AHEAD * 7));
+  await syncRange(after, before);
   const now = new Date().toISOString();
   await db.from("schedule_sync").upsert({ id: 1, synced_at: now, range_start: after, range_end: before });
   return now;
 }
 
-async function loadCrews(): Promise<Crew[]> {
+/** Fresh copy of one day straight from Jobber (used right before saving or booking a time). */
+export async function syncDay(date: string) {
+  await syncRange(zonedIso(date), zonedIso(addDays(date, 1)));
+}
+
+const zonedIso = (date: string) => zoned(date, "00:00").toISOString();
+
+/** Applies one Jobber webhook: re-reads that visit (or removes it). Anything else marks the copy stale. */
+export async function applyVisitWebhook(topic: string, visitId: string) {
+  const db = adminDb();
+  if (topic === "VISIT_DESTROY") {
+    await db.from("schedule_visits").delete().eq("id", visitId);
+    return;
+  }
+  const res = await gqlRetry<any>(`query($id: EncodedId!) { visit(id: $id) { ${VISIT_FIELDS} } }`, { id: visitId });
+  if (!res.visit) await db.from("schedule_visits").delete().eq("id", visitId);
+  else await db.from("schedule_visits").upsert(visitRow(res.visit));
+}
+
+export async function markScheduleStale() {
+  await adminDb().from("schedule_sync").upsert({ id: 1, synced_at: null });
+}
+
+export async function loadCrews(): Promise<Crew[]> {
   const { data } = await adminDb().from("crews").select("*").eq("active", true).order("sort").order("name");
   return (data ?? []).map((c) => ({ ...c, members: (c.members as any[]) ?? [] })) as Crew[];
 }
 
-async function loadVisits(): Promise<Visit[]> {
+export async function loadVisits(): Promise<Visit[]> {
   const { data } = await adminDb().from("schedule_visits").select("*").limit(5000);
   return (data ?? []).map((v) => ({
     id: v.id,
@@ -92,6 +123,45 @@ async function loadVisits(): Promise<Visit[]> {
     city: v.city,
     value: Number(v.value ?? 0),
   }));
+}
+
+export async function loadTimeOff(): Promise<TimeOff[]> {
+  const { data } = await adminDb().from("time_off").select("jobber_user_id, start_date, end_date").gte("end_date", localDate(new Date()));
+  return (data ?? []).map((t) => ({ jobberUserId: t.jobber_user_id, start_date: t.start_date, end_date: t.end_date }));
+}
+
+/**
+ * Times customers picked on quotes that aren't approved yet, held like booked jobs so two reps can't
+ * offer the same opening. A hold ends when the quote is approved (then it's a real Jobber visit) or lost.
+ */
+export async function loadHolds(excludeQuoteId?: string): Promise<Visit[]> {
+  const db = adminDb();
+  const { data } = await db
+    .from("quotes")
+    .select("id, pin_id, slot_start, slot_end, slot_crew_id, first_visit_subtotal, status, plan_status, booked_at")
+    .not("slot_start", "is", null)
+    .gte("slot_start", new Date().toISOString())
+    .is("booked_at", null)
+    .in("status", ["draft", "sent"]);
+  const rows = (data ?? []).filter((q) => q.id !== excludeQuoteId);
+  if (!rows.length) return [];
+  const { data: crews } = await db.from("crews").select("id, members");
+  const { data: pins } = await db.from("pins").select("id, latitude, longitude").in("id", rows.map((q) => q.pin_id).filter(Boolean) as string[]);
+  return rows.map((q) => {
+    const crew = crews?.find((c) => c.id === q.slot_crew_id);
+    const pin = pins?.find((p) => p.id === q.pin_id);
+    return {
+      id: `hold:${q.id}`,
+      start: new Date(q.slot_start!),
+      end: q.slot_end ? new Date(q.slot_end) : null,
+      allDay: false,
+      userIds: ((crew?.members as any[]) ?? []).map((m) => m.jobberUserId),
+      lat: pin?.latitude ?? null,
+      lng: pin?.longitude ?? null,
+      city: null,
+      value: Number(q.first_visit_subtotal ?? 0),
+    };
+  });
 }
 
 // ---------- server functions ----------
@@ -108,6 +178,7 @@ export const findSlotsFn = createServerFn({ method: "POST" })
 /** Shared by the Pick a time button and the admin test hook. */
 export async function performFindSlots(accessToken: string, quoteId: string): Promise<{ ok: boolean; slots?: Slot[]; error?: string }> {
   const data = { accessToken, quoteId };
+  void data;
   {
     let db;
     try {
@@ -131,7 +202,8 @@ export async function performFindSlots(accessToken: string, quoteId: string): Pr
     }
     const slots = findSlots({
       crews,
-      visits: await loadVisits(),
+      visits: [...(await loadVisits()), ...(await loadHolds(quoteId))],
+      timeOff: await loadTimeOff(),
       lat: pin.latitude,
       lng: pin.longitude,
       value: Number(quote.first_visit_subtotal),
@@ -161,9 +233,34 @@ export const saveSlotFn = createServerFn({ method: "POST" })
     } catch {
       return { ok: false, error: "You're signed out. Sign in again." };
     }
-    const { data: quote } = await db.from("quotes").select("id, jobber_quote_id, jobber_plan_quote_id").eq("id", data.quoteId).maybeSingle();
+    const { data: quote } = await db
+      .from("quotes")
+      .select("id, pin_id, first_visit_subtotal, jobber_quote_id, jobber_plan_quote_id")
+      .eq("id", data.quoteId)
+      .maybeSingle();
     if (!quote) return { ok: false, error: "Quote not found." };
     const s = data.slot;
+    if (s) {
+      // Re-check against Jobber right now, in case the office just moved something.
+      const { data: pin } = await adminDb().from("pins").select("latitude, longitude").eq("id", quote.pin_id ?? "").maybeSingle();
+      try {
+        await syncDay(localDate(new Date(s.start)));
+      } catch {
+        // If Jobber is unreachable, fall back to the latest copy.
+      }
+      const fit = slotStillFits({
+        crews: await loadCrews(),
+        visits: [...(await loadVisits()), ...(await loadHolds(quote.id))],
+        timeOff: await loadTimeOff(),
+        crewId: s.crewId,
+        start: s.start,
+        end: s.end,
+        lat: pin?.latitude ?? 0,
+        lng: pin?.longitude ?? 0,
+        value: Number(quote.first_visit_subtotal),
+      });
+      if (!fit.ok) return { ok: false, error: `${fit.reason} Tap Pick a time again for fresh openings.` };
+    }
     await adminDb()
       .from("quotes")
       .update({ slot_start: s?.start ?? null, slot_end: s?.end ?? null, slot_crew_id: s?.crewId ?? null })
@@ -200,7 +297,12 @@ export const getScheduleFn = createServerFn({ method: "POST" })
     } catch (e) {
       return { ok: false as const, error: `Couldn't read the Jobber schedule: ${e instanceof Error ? e.message : e}` };
     }
-    return { ok: true as const, syncedAt, noCrews: crews.length === 0, days: scheduleView(crews, await loadVisits(), data.fromDate, data.days) };
+    return {
+      ok: true as const,
+      syncedAt,
+      noCrews: crews.length === 0,
+      days: scheduleView(crews, await loadVisits(), data.fromDate, data.days, await loadTimeOff()),
+    };
   });
 
 /** Jobber team members, for building crews (admins only). */
@@ -219,5 +321,54 @@ export const jobberUsersFn = createServerFn({ method: "POST" })
       };
     } catch (e) {
       return { ok: false, error: e instanceof Error ? e.message : "Couldn't load Jobber users." };
+    }
+  });
+
+const WEBHOOK_TOPICS = ["VISIT_CREATE", "VISIT_UPDATE", "VISIT_DESTROY", "QUOTE_APPROVED", "JOB_UPDATE", "JOB_DESTROY"];
+
+/** Whether Jobber is sending live updates to the app (admins only). */
+export const webhookStatusFn = createServerFn({ method: "POST" })
+  .inputValidator(authOnly)
+  .handler(async ({ data }): Promise<{ ok: boolean; topics?: string[]; error?: string }> => {
+    try {
+      const { user } = await requireUser(data.accessToken);
+      if (!(await isAdmin(user.id))) return { ok: false, error: "Admins only." };
+      const { data: rows } = await adminDb().from("jobber_webhooks").select("topic");
+      return { ok: true, topics: (rows ?? []).map((r) => r.topic) };
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    }
+  });
+
+/** Registers the app's webhooks with Jobber so schedule changes and approvals arrive instantly (admins only). */
+export const registerWebhooksFn = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => {
+    const v = input as { accessToken?: unknown; origin?: unknown };
+    if (typeof v?.accessToken !== "string" || typeof v?.origin !== "string" || !/^https:\/\//.test(v.origin)) throw new Error("Bad request");
+    return { accessToken: v.accessToken, origin: v.origin };
+  })
+  .handler(async ({ data }): Promise<{ ok: boolean; topics?: string[]; error?: string }> => {
+    try {
+      const { user } = await requireUser(data.accessToken);
+      if (!(await isAdmin(user.id))) return { ok: false, error: "Admins only." };
+      const url = `${data.origin}/api/jobber/webhook`;
+      const db = adminDb();
+      const { data: existing } = await db.from("jobber_webhooks").select("topic, url");
+      for (const topic of WEBHOOK_TOPICS) {
+        if (existing?.some((w) => w.topic === topic && w.url === url)) continue;
+        const res = await jobberGql<any>(
+          `mutation($input: WebhookEndpointCreateInput!) { webhookEndpointCreate(input: $input) { webhookEndpoint { id topic url } userErrors { message } } }`,
+          { input: { topic, url } },
+        );
+        const errs = res.webhookEndpointCreate?.userErrors ?? [];
+        if (errs.length) throw new Error(`${topic}: ${errs.map((e: any) => e.message).join("; ")}`);
+        const w = res.webhookEndpointCreate.webhookEndpoint;
+        await db.from("jobber_webhooks").upsert({ id: w.id, topic: w.topic, url: w.url });
+      }
+      await syncSchedule(true);
+      const { data: rows } = await db.from("jobber_webhooks").select("topic");
+      return { ok: true, topics: (rows ?? []).map((r) => r.topic) };
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) };
     }
   });

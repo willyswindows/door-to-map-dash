@@ -247,6 +247,18 @@ export type Database = {
         }
         Relationships: []
       }
+      time_off: {
+        Row: { id: string; jobber_user_id: string | null; person_name: string; start_date: string; end_date: string; note: string | null; created_by: string | null; created_at: string }
+        Insert: { id?: string; jobber_user_id?: string | null; person_name: string; start_date: string; end_date: string; note?: string | null; created_by?: string | null; created_at?: string }
+        Update: { id?: string; jobber_user_id?: string | null; person_name?: string; start_date?: string; end_date?: string; note?: string | null; created_by?: string | null; created_at?: string }
+        Relationships: []
+      }
+      jobber_webhooks: {
+        Row: { id: string; topic: string; url: string; created_at: string }
+        Insert: { id: string; topic: string; url: string; created_at?: string }
+        Update: { id?: string; topic?: string; url?: string; created_at?: string }
+        Relationships: []
+      }
       crews: {
         Row: {
           id: string
@@ -340,6 +352,9 @@ export type Database = {
           slot_start: string | null
           slot_end: string | null
           slot_crew_id: string | null
+          booked_at: string | null
+          booking_note: string | null
+          jobber_plan_job_id: string | null
           address: string | null
           annual_subtotal: number
           closed_at: string | null
@@ -379,6 +394,9 @@ export type Database = {
           slot_start?: string | null
           slot_end?: string | null
           slot_crew_id?: string | null
+          booked_at?: string | null
+          booking_note?: string | null
+          jobber_plan_job_id?: string | null
           address?: string | null
           annual_subtotal: number
           closed_at?: string | null
@@ -417,6 +435,9 @@ export type Database = {
           slot_start?: string | null
           slot_end?: string | null
           slot_crew_id?: string | null
+          booked_at?: string | null
+          booking_note?: string | null
+          jobber_plan_job_id?: string | null
           address?: string | null
           annual_subtotal?: number
           closed_at?: string | null

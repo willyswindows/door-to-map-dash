@@ -77,6 +77,8 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
       jobber_plan_quote_url: string | null;
       plan_status: string | null;
       slot_start: string | null;
+      booking_note: string | null;
+      booked_at: string | null;
       sms_sent_at: string | null;
       email_sent_at: string | null;
       created_at: string;
@@ -128,7 +130,7 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
   const loadQuotes = async (pinId: string) => {
     const { data } = await supabase
       .from("quotes")
-      .select("id, first_name, last_name, phone, email, plan, first_visit_subtotal, recurring_visit_subtotal, status, send_error, sms_sent_at, email_sent_at, jobber_quote_url, jobber_plan_quote_url, plan_status, slot_start, created_at")
+      .select("id, first_name, last_name, phone, email, plan, first_visit_subtotal, recurring_visit_subtotal, status, send_error, sms_sent_at, email_sent_at, jobber_quote_url, jobber_plan_quote_url, plan_status, slot_start, booking_note, booked_at, created_at")
       .eq("pin_id", pinId)
       .order("created_at", { ascending: false });
     setQuotes(data ?? []);
@@ -338,7 +340,13 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
                   )}
                 </div>
                 </div>
-                {(q.status === "draft" || q.status === "sent" || q.slot_start) && (
+                {q.booking_note && (
+                  <div className={`mt-1 text-[11px] ${q.booked_at ? "text-emerald-700" : "text-amber-700"}`}>
+                    {q.booked_at ? "✓ " : ""}
+                    {q.booking_note}
+                  </div>
+                )}
+                {!q.booked_at && (q.status === "draft" || q.status === "sent" || q.slot_start) && (
                   <button
                     type="button"
                     onClick={() => setSlotTarget(q)}

@@ -18,7 +18,7 @@ export const Route = createFileRoute("/_authenticated/schedule")({
 });
 
 const TZ = "America/Vancouver";
-type Day = { date: string; crews: { crewId: string; crewName: string; blocks: Block[] }[] };
+type Day = { date: string; holiday: string | null; off: string[]; crews: { crewId: string; crewName: string; people: string; blocks: Block[] }[] };
 
 const todayLocal = () => new Date().toLocaleDateString("en-CA", { timeZone: TZ });
 const shift = (date: string, n: number) => {
@@ -105,13 +105,20 @@ function SchedulePage() {
       <div className="space-y-4">
         {days?.map((d) => (
           <section key={d.date} className="rounded-xl border border-border bg-card p-3">
-            <h2 className="text-sm font-semibold mb-2">{dayLabel(d.date)}</h2>
-            {d.crews.length === 0 && <p className="text-xs text-muted-foreground">No crews working.</p>}
+            <h2 className="text-sm font-semibold mb-2 flex flex-wrap items-center gap-x-2">
+              {dayLabel(d.date)}
+              {d.holiday && <span className="text-xs font-medium text-amber-600">{d.holiday} · closed</span>}
+              {d.off.length > 0 && <span className="text-xs font-normal text-muted-foreground">Off: {d.off.join(", ")}</span>}
+            </h2>
+            {d.crews.length === 0 && !d.holiday && <p className="text-xs text-muted-foreground">No crews working.</p>}
             <div className="space-y-3">
               {d.crews.map((c) => (
                 <div key={c.crewId}>
                   <div className="flex justify-between text-xs mb-1">
-                    <span className="font-medium">{c.crewName}</span>
+                    <span className="font-medium">
+                      {c.crewName}
+                      {c.people && c.people !== c.crewName && <span className="font-normal text-muted-foreground"> · {c.people}</span>}
+                    </span>
                     <span className="text-muted-foreground">{c.blocks.length ? `${c.blocks.length} booked` : "Open all day"}</span>
                   </div>
                   <div className="relative h-7 rounded-md bg-muted overflow-hidden">

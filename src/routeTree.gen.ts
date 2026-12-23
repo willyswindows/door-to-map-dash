@@ -23,6 +23,7 @@ import { Route as AuthenticatedTimesheetUserIdRouteImport } from './routes/_auth
 import { Route as ApiGoogleCallbackRouteImport } from './routes/api.google.callback'
 import { Route as ApiJobberCallbackRouteImport } from './routes/api.jobber.callback'
 import { Route as ApiJobberProbeRouteImport } from './routes/api.jobber.probe'
+import { Route as ApiJobberWebhookRouteImport } from './routes/api.jobber.webhook'
 
 const AuthenticatedRoute = AuthenticatedRouteImport.update({
   id: '/_authenticated',
@@ -94,6 +95,11 @@ const ApiJobberProbeRoute = ApiJobberProbeRouteImport.update({
   path: '/api/jobber/probe',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiJobberWebhookRoute = ApiJobberWebhookRouteImport.update({
+  id: '/api/jobber/webhook',
+  path: '/api/jobber/webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
@@ -109,6 +115,7 @@ export interface FileRoutesByFullPath {
   '/api/google/callback': typeof ApiGoogleCallbackRoute
   '/api/jobber/callback': typeof ApiJobberCallbackRoute
   '/api/jobber/probe': typeof ApiJobberProbeRoute
+  '/api/jobber/webhook': typeof ApiJobberWebhookRoute
 }
 export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
@@ -124,6 +131,7 @@ export interface FileRoutesByTo {
   '/api/google/callback': typeof ApiGoogleCallbackRoute
   '/api/jobber/callback': typeof ApiJobberCallbackRoute
   '/api/jobber/probe': typeof ApiJobberProbeRoute
+  '/api/jobber/webhook': typeof ApiJobberWebhookRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -141,6 +149,7 @@ export interface FileRoutesById {
   '/api/google/callback': typeof ApiGoogleCallbackRoute
   '/api/jobber/callback': typeof ApiJobberCallbackRoute
   '/api/jobber/probe': typeof ApiJobberProbeRoute
+  '/api/jobber/webhook': typeof ApiJobberWebhookRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -158,6 +167,7 @@ export interface FileRouteTypes {
     | '/api/google/callback'
     | '/api/jobber/callback'
     | '/api/jobber/probe'
+    | '/api/jobber/webhook'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/auth'
@@ -173,6 +183,7 @@ export interface FileRouteTypes {
     | '/api/google/callback'
     | '/api/jobber/callback'
     | '/api/jobber/probe'
+    | '/api/jobber/webhook'
   id:
     | '__root__'
     | '/_authenticated'
@@ -189,6 +200,7 @@ export interface FileRouteTypes {
     | '/api/google/callback'
     | '/api/jobber/callback'
     | '/api/jobber/probe'
+    | '/api/jobber/webhook'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -198,6 +210,7 @@ export interface RootRouteChildren {
   ApiGoogleCallbackRoute: typeof ApiGoogleCallbackRoute
   ApiJobberCallbackRoute: typeof ApiJobberCallbackRoute
   ApiJobberProbeRoute: typeof ApiJobberProbeRoute
+  ApiJobberWebhookRoute: typeof ApiJobberWebhookRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -300,6 +313,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiJobberProbeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/jobber/webhook': {
+      id: '/api/jobber/webhook'
+      path: '/api/jobber/webhook'
+      fullPath: '/api/jobber/webhook'
+      preLoaderRoute: typeof ApiJobberWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -336,6 +356,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiGoogleCallbackRoute: ApiGoogleCallbackRoute,
   ApiJobberCallbackRoute: ApiJobberCallbackRoute,
   ApiJobberProbeRoute: ApiJobberProbeRoute,
+  ApiJobberWebhookRoute: ApiJobberWebhookRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
