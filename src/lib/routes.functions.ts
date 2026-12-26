@@ -99,20 +99,35 @@ function ringArea(ring: { lat: number; lon: number }[]) {
 export async function estimateHouses(poly: LatLng[]): Promise<number> {
   const polyStr = poly.map(([lat, lng]) => `${lat.toFixed(6)} ${lng.toFixed(6)}`).join(" ");
   const query = `[out:json][timeout:25];way["building"](poly:"${polyStr}");out tags geom;`;
+  // Public OpenStreetMap servers: try each with a time limit so a busy server never hangs the app.
   let res: Response | null = null;
-  for (const host of ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"]) {
+  let lastProblem = "";
+  for (const host of [
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.private.coffee/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+  ]) {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 20_000);
     try {
-      res = await fetch(host, {
+      const r = await fetch(host, {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "WillysFieldSales/1.0 (willyswindows.ca)" },
         body: "data=" + encodeURIComponent(query),
+        signal: ctl.signal,
       });
-      if (res.ok) break;
-    } catch {
-      res = null;
+      if (r.ok) {
+        res = r;
+        break;
+      }
+      lastProblem = `${new URL(host).host} answered ${r.status}`;
+    } catch (e) {
+      lastProblem = `${new URL(host).host} ${e instanceof Error && e.name === "AbortError" ? "timed out" : "unreachable"}`;
+    } finally {
+      clearTimeout(timer);
     }
   }
-  if (!res?.ok) throw new Error("Couldn't reach the map building data. Try Recount later.");
+  if (!res) throw new Error(`Couldn't get building data (${lastProblem}). Tap Recount houses again in a minute.`);
   const json = (await res.json()) as { elements: { tags?: Record<string, string>; geometry?: { lat: number; lon: number }[] }[] };
   let houses = 0;
   for (const el of json.elements ?? []) {

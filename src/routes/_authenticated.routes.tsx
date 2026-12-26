@@ -1,5 +1,5 @@
 import { createFileRoute, Link, Navigate, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { personName, useRoutes } from "@/hooks/use-routes";
@@ -43,6 +43,7 @@ function RoutesPage() {
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [assignFor, setAssignFor] = useState<RouteRow | null>(null);
   const [newCity, setNewCity] = useState("");
+  const countingRef = useRef(false);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -52,8 +53,10 @@ function RoutesPage() {
       const res = await routeStatsFn({ data: { accessToken: token } }).catch(() => null);
       if (res?.ok) setStats(res.stats ?? {});
       // Count houses for any route that doesn't have a count yet (new or redrawn).
-      if (routes.some((r) => r.door_estimate == null)) {
+      if (routes.some((r) => r.door_estimate == null) && !countingRef.current) {
+        countingRef.current = true;
         const c = await countRouteHousesFn({ data: { accessToken: token } }).catch(() => null);
+        countingRef.current = false;
         if (c && !c.ok && c.error) toast.error(c.error);
       }
     })();
