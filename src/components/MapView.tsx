@@ -385,13 +385,19 @@ export function MapView() {
     [visiblePins],
   );
 
-  const draggablePinIds = useMemo(
-    () =>
-      new Set(
-        visiblePins.filter((p) => p.user_id === user?.id || isAdmin).map((p) => p.id),
-      ),
-    [visiblePins, user?.id, isAdmin],
-  );
+  // Dragging is only offered at street level, for pins on screen (capped), so zoomed-out views stay clustered and fast.
+  const draggablePinIds = useMemo(() => {
+    if (!bounds || bounds.north - bounds.south > 0.006) return new Set<string>();
+    const mine = visiblePins.filter(
+      (p) =>
+        (p.user_id === user?.id || isAdmin) &&
+        p.latitude >= bounds.south &&
+        p.latitude <= bounds.north &&
+        p.longitude >= bounds.west &&
+        p.longitude <= bounds.east,
+    );
+    return new Set(mine.slice(0, 150).map((p) => p.id));
+  }, [visiblePins, user?.id, isAdmin, bounds]);
 
   const handleMapClick = async (lat: number, lng: number) => {
     // While drawing a zone, taps add corners instead of dropping pins.
