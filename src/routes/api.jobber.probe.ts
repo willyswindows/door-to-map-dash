@@ -3,6 +3,7 @@ import { isAdmin, jobberGql, requireUser } from "@/lib/jobber.server";
 import { performSend } from "@/lib/jobber.functions";
 import { performFindSlots, syncSchedule } from "@/lib/schedule.functions";
 import { bookApprovedQuote } from "@/lib/booking.server";
+import { estimateHouses } from "@/lib/routes.functions";
 import { adminDb } from "@/lib/jobber.server";
 
 // TEMPORARY admin-only diagnostic: reports what this Jobber API version supports
@@ -24,6 +25,17 @@ export const Route = createFileRoute("/api/jobber/probe")({
               return Response.json({ result: await bookApprovedQuote(bookId) });
             } catch (e) {
               return Response.json({ error: e instanceof Error ? e.message : String(e) });
+            }
+          }
+          const housesId = new URL(request.url).searchParams.get("houses");
+          if (housesId) {
+            const t0 = Date.now();
+            try {
+              const { data: r } = await adminDb().from("routes").select("polygon").eq("id", housesId).maybeSingle();
+              const n = await estimateHouses(r?.polygon as never);
+              return Response.json({ n, ms: Date.now() - t0 });
+            } catch (e) {
+              return Response.json({ error: e instanceof Error ? e.message : String(e), ms: Date.now() - t0 });
             }
           }
           const slotsId = new URL(request.url).searchParams.get("slots");
