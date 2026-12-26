@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { adminDb, isAdmin, jobberGql, requireUser } from "./jobber.server";
 import { zoned } from "./schedule";
-import { addDays, findSlots, localDate, scheduleView, slotLabel, slotStillFits, type TimeOff, type Crew, type Slot, type Visit } from "./schedule";
+import { addDays, findSlots, localDate, openSlots, scheduleView, slotLabel, slotStillFits, type OpenSlot, type TimeOff, type Crew, type Slot, type Visit } from "./schedule";
 
 /** Jobber webhooks keep the copy live; this full re-sync is only a safety net. */
 const SYNC_EVERY_MIN = 10;
@@ -371,4 +371,35 @@ export const registerWebhooksFn = createServerFn({ method: "POST" })
     } catch (e) {
       return { ok: false, error: e instanceof Error ? e.message : String(e) };
     }
+  });
+
+/** Booked crew-days with room left, nearest to the rep first: shown at clock-in and on the Schedule tab. */
+export const openSlotsFn = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => {
+    const v = input as { accessToken?: unknown; lat?: unknown; lng?: unknown };
+    if (typeof v?.accessToken !== "string") throw new Error("Bad request");
+    const num = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : null);
+    return { accessToken: v.accessToken, lat: num(v.lat), lng: num(v.lng) };
+  })
+  .handler(async ({ data }): Promise<{ ok: boolean; slots?: OpenSlot[]; error?: string }> => {
+    try {
+      await requireUser(data.accessToken);
+    } catch {
+      return { ok: false, error: "You're signed out. Sign in again." };
+    }
+    try {
+      await syncSchedule();
+    } catch {
+      // Use the latest copy if Jobber is unreachable.
+    }
+    const slots = openSlots({
+      crews: await loadCrews(),
+      visits: [...(await loadVisits()), ...(await loadHolds())],
+      timeOff: await loadTimeOff(),
+      fromDate: addDays(localDate(new Date()), 1),
+      days: 14,
+      lat: data.lat,
+      lng: data.lng,
+    });
+    return { ok: true, slots: slots.slice(0, 10) };
   });

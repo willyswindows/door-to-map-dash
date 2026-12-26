@@ -142,6 +142,8 @@ export function useShift() {
       });
     }
     toast.success("Clocked in. Have a great shift! 🚀");
+    // Lets the map show today's open slots to fill, near where the rep is.
+    window.dispatchEvent(new CustomEvent("shift-started", { detail: { lat, lng } }));
   }, [user, busy]);
 
   const clockOut = useCallback(async () => {

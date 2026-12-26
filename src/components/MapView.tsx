@@ -9,6 +9,7 @@ import { PinsMap } from "@/components/PinsMap";
 import { AddressSearch } from "@/components/AddressSearch";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { ShiftTargetsSheet } from "@/components/OpenSlots";
 import { Tour, type TourStep } from "@/components/Tour";
 import { ClockButton } from "@/components/ClockButton";
 import { useTour } from "@/hooks/use-tour";
@@ -496,6 +497,7 @@ export function MapView() {
             </Button>
           </div>
 
+          <ShiftTargetsSheet />
           {/* Clock in/out — top-right, prominent */}
           <div className="absolute top-3 right-3 z-[1000]" data-tour="clock-button">
             <ClockButton />

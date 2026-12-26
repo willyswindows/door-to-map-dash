@@ -92,12 +92,15 @@ export function SlotPicker({
                 <div className="text-sm">
                   Arrive {time(s.start)} · {s.crewName}
                 </div>
-                {s.nearbyJobs > 0 && (
-                  <div className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
+                {s.nearbyJobs > 0 ? (
+                  <div className="text-xs text-emerald-700 flex items-center gap-1 mt-0.5">
                     <MapPin className="h-3 w-3" />
-                    Crew already has {s.nearbyJobs} {s.nearbyJobs === 1 ? "job" : "jobs"} nearby
+                    Best fit: crew already has {s.nearbyJobs} {s.nearbyJobs === 1 ? "job" : "jobs"}
                     {s.nearbyCity ? ` in ${s.nearbyCity}` : ""}
+                    {s.nearestKm != null ? ` (${s.nearestKm < 1 ? "next door" : `${s.nearestKm} km away`})` : ""}
                   </div>
+                ) : (
+                  <div className="text-xs text-muted-foreground mt-0.5">Open day: nothing booked nearby yet</div>
                 )}
               </button>
             ))}

@@ -57,6 +57,26 @@ export interface Slot {
   /** Jobs that crew already has that day (all within 25 km). */
   nearbyJobs: number;
   nearbyCity: string | null;
+  /** Distance from the customer to the crew's closest job that day (km), when they have one. */
+  nearestKm: number | null;
+}
+
+/** A booked crew-day that still has room: what reps should try to fill. */
+export interface OpenSlot {
+  date: string;
+  crewId: string;
+  crewName: string;
+  city: string | null;
+  lat: number | null;
+  lng: number | null;
+  jobs: number;
+  /** Dollars still bookable that day for the crew. */
+  roomDollars: number;
+  /** Longest free stretch that day. */
+  gapStart: string;
+  gapEnd: string;
+  /** Distance from the rep (km), when the rep's location is known. */
+  km: number | null;
 }
 export interface Block {
   start: string;
@@ -292,6 +312,8 @@ export interface FindSlotsInput {
   timeOff?: TimeOff[];
   days?: number;
   count?: number;
+  /** Look this many days ahead for days a crew is already working nearby (default 21). */
+  clusterDays?: number;
 }
 
 /**
@@ -312,7 +334,12 @@ export function findSlots(input: FindSlotsInput): Slot[] {
     byDate.get(d)!.push(v);
   }
 
-  for (let i = 0; i < days && out.length < count; i++) {
+  const clusterDays = input.clusterDays ?? 21;
+  const perDay: (Slot & { t: number })[] = [];
+  let openDaysFound = 0;
+  for (let i = 0; i < days; i++) {
+    // Enough: every clustered day in the window is known and we have open days to fall back on.
+    if (i >= clusterDays && openDaysFound + perDay.filter((x) => x.nearbyJobs > 0).length >= count) break;
     const date = addDays(fromDate, i);
     const working = crewsOn(crews, date, input.timeOff);
     if (!working.length) continue;
@@ -322,7 +349,8 @@ export function findSlots(input: FindSlotsInput): Slot[] {
     for (const crew of working) {
       const list = assigned.get(crew.id) ?? [];
       const located = list.filter((v) => v.lat != null && v.lng != null);
-      if (located.some((v) => km(lat, lng, v.lat!, v.lng!) > MAX_KM)) continue;
+      const dists = located.map((v) => km(lat, lng, v.lat!, v.lng!));
+      if (dists.some((d) => d > MAX_KM)) continue;
       const booked = list.reduce((s, v) => s + v.value, 0);
       if (booked + value > crew.members.length * DOLLARS_PER_PERSON_DAY) continue;
 
@@ -331,7 +359,7 @@ export function findSlots(input: FindSlotsInput): Slot[] {
       const at = firstFit(blocks, zoned(date, crew.day_start).getTime(), zoned(date, crew.day_end).getTime(), need);
       if (at == null) continue;
 
-      const cities = located.map((v) => v.city).filter(Boolean) as string[];
+      const nearestIdx = dists.length ? dists.indexOf(Math.min(...dists)) : -1;
       const slot = {
         date,
         start: new Date(at).toISOString(),
@@ -339,19 +367,108 @@ export function findSlots(input: FindSlotsInput): Slot[] {
         crewId: crew.id,
         crewName: crew.name,
         nearbyJobs: list.length,
-        nearbyCity: cities[0] ?? null,
+        nearbyCity: nearestIdx >= 0 ? located[nearestIdx].city : null,
+        nearestKm: nearestIdx >= 0 ? Math.round(dists[nearestIdx] * 10) / 10 : null,
         t: at,
       };
-      // Prefer clustering with jobs already booked nearby, then the earliest time.
-      const better = !best || (slot.nearbyJobs > 0 && best.nearbyJobs === 0) || ((slot.nearbyJobs > 0) === (best.nearbyJobs > 0) && slot.t < best.t);
+      // Within a day: prefer the crew already working closest, then the earliest time.
+      const better =
+        !best ||
+        (slot.nearbyJobs > 0 && best.nearbyJobs === 0) ||
+        (slot.nearbyJobs > 0 && best.nearbyJobs > 0 && slot.nearestKm! < best.nearestKm!) ||
+        ((slot.nearbyJobs > 0) === (best.nearbyJobs > 0) && slot.nearestKm === best.nearestKm && slot.t < best.t);
       if (better) best = slot;
     }
     if (best) {
-      const { t: _t, ...slot } = best;
-      out.push(slot);
+      perDay.push(best);
+      if (best.nearbyJobs === 0) openDaysFound++;
     }
   }
+  // Days a crew is already working near this customer come first (soonest first), then the earliest open days.
+  const clustered = perDay.filter((x) => x.nearbyJobs > 0 && x.date <= addDays(fromDate, clusterDays - 1));
+  const open = perDay.filter((x) => !clustered.includes(x));
+  for (const x of [...clustered, ...open].slice(0, count)) {
+    const { t: _t, ...slot } = x;
+    out.push(slot);
+  }
   return out;
+}
+
+/**
+ * Booked crew-days that still have room, for reps to fill: the crew is working in an area that day, has
+ * dollars left and at least an hour free. Nearest to the rep first (when known), then soonest.
+ */
+export function openSlots(input: {
+  crews: Crew[];
+  visits: Visit[];
+  timeOff?: TimeOff[];
+  fromDate: string;
+  days?: number;
+  lat?: number | null;
+  lng?: number | null;
+  minDollars?: number;
+}): OpenSlot[] {
+  const { crews, visits, fromDate } = input;
+  const days = input.days ?? 14;
+  const minDollars = input.minDollars ?? 175;
+  const out: OpenSlot[] = [];
+  for (let i = 0; i < days; i++) {
+    const date = addDays(fromDate, i);
+    const working = crewsOn(crews, date, input.timeOff);
+    if (!working.length) continue;
+    const assigned = assignToCrews(visits.filter((v) => localDate(v.start) === date), working);
+    for (const crew of working) {
+      const list = assigned.get(crew.id) ?? [];
+      const located = list.filter((v) => v.lat != null && v.lng != null);
+      if (!located.length) continue;
+      const room = crew.members.length * DOLLARS_PER_PERSON_DAY - list.reduce((s, v) => s + v.value, 0);
+      if (room < minDollars) continue;
+      // Longest free stretch in the crew's day.
+      const dayStart = zoned(date, crew.day_start).getTime();
+      const dayEnd = zoned(date, crew.day_end).getTime();
+      const blocks = busyBlocks(crew, date, list)
+        .map((b) => ({ s: Date.parse(b.start), e: Date.parse(b.end) }))
+        .sort((a, b) => a.s - b.s);
+      let cursor = dayStart;
+      let gap = { s: 0, e: 0 };
+      for (const b of [...blocks, { s: dayEnd + BUFFER_MIN * MIN, e: dayEnd }]) {
+        const s0 = cursor === dayStart ? cursor : cursor;
+        const e0 = Math.min(b.s - BUFFER_MIN * MIN, dayEnd);
+        if (e0 - s0 > gap.e - gap.s) gap = { s: s0, e: e0 };
+        cursor = Math.max(cursor, b.e + BUFFER_MIN * MIN);
+      }
+      const step = STEP_MIN * MIN;
+      gap.s = dayStart + Math.ceil((gap.s - dayStart) / step) * step;
+      if (gap.e - gap.s < 60 * MIN) continue;
+      // Area = centre of that day's jobs; city = the most common one.
+      const cLat = located.reduce((s, v) => s + v.lat!, 0) / located.length;
+      const cLng = located.reduce((s, v) => s + v.lng!, 0) / located.length;
+      const counts = new Map<string, number>();
+      located.forEach((v) => v.city && counts.set(v.city, (counts.get(v.city) ?? 0) + 1));
+      const city = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+      out.push({
+        date,
+        crewId: crew.id,
+        crewName: crew.name,
+        city,
+        lat: cLat,
+        lng: cLng,
+        jobs: list.length,
+        roomDollars: Math.round(room),
+        gapStart: new Date(gap.s).toISOString(),
+        gapEnd: new Date(gap.e).toISOString(),
+        km: input.lat != null && input.lng != null ? Math.round(km(input.lat, input.lng, cLat, cLng) * 10) / 10 : null,
+      });
+    }
+  }
+  return out.sort((a, b) => {
+    // Within reach of the rep (25 km) first, nearest first; then everything else by date.
+    const ra = a.km != null && a.km <= MAX_KM, rb = b.km != null && b.km <= MAX_KM;
+    if (ra !== rb) return ra ? -1 : 1;
+    if (ra && rb && a.date !== b.date) return a.date < b.date ? -1 : 1;
+    if (ra && rb) return a.km! - b.km!;
+    return a.date < b.date ? -1 : a.date > b.date ? 1 : 0;
+  });
 }
 
 /** Schedule for display: per day, per crew, busy blocks with city only (no names or prices). */

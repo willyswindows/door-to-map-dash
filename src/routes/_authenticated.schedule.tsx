@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { getScheduleFn } from "@/lib/schedule.functions";
 import type { Block } from "@/lib/schedule";
 import { Button } from "@/components/ui/button";
+import { OpenSlotsList } from "@/components/OpenSlots";
 import { ChevronLeft, ChevronRight, Loader2, RefreshCw } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 
@@ -46,6 +47,20 @@ function SchedulePage() {
   const [noCrews, setNoCrews] = useState(false);
   const [syncedAt, setSyncedAt] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  // Rep's location, to sort openings nearest first (falls back to no location).
+  const [here, setHere] = useState<{ lat: number | null; lng: number | null } | null>(null);
+  const [hereReady, setHereReady] = useState(false);
+  useEffect(() => {
+    if (!navigator.geolocation) return setHereReady(true);
+    navigator.geolocation.getCurrentPosition(
+      (p) => {
+        setHere({ lat: p.coords.latitude, lng: p.coords.longitude });
+        setHereReady(true);
+      },
+      () => setHereReady(true),
+      { timeout: 6000, maximumAge: 300_000 },
+    );
+  }, []);
 
   const load = useCallback(
     async (refresh = false) => {
@@ -94,6 +109,11 @@ function SchedulePage() {
         </div>
       </header>
 
+      <section className="rounded-xl border border-border bg-card p-3 mb-4">
+        <h2 className="text-sm font-semibold mb-1">Openings to fill (next 2 weeks)</h2>
+        <p className="text-xs text-muted-foreground mb-2">Crews already booked in these areas with room left. Nearest to you first.</p>
+        <OpenSlotsList coords={here} enabled={hereReady} limit={5} />
+      </section>
       {error && <p className="text-sm text-destructive mb-3">{error}</p>}
       {noCrews && <p className="text-sm text-muted-foreground mb-3">No crews set up yet. An admin can add them under Profile → Crews.</p>}
       {!days && !error && (
