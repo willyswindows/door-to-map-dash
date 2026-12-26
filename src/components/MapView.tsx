@@ -58,6 +58,23 @@ export function MapView() {
   const [filterTypes, setFilterTypes] = useState<Set<PinType>>(new Set(allowedPinTypes));
 
   const [showOnlyMine, setShowOnlyMine] = useState(false);
+  // How far back the map shows pins (by last activity). Older pins stay saved for retargeting.
+  const [rangeDays, setRangeDays] = useState<number>(() => {
+    try {
+      const v = Number(localStorage.getItem("pinRangeDays"));
+      return [90, 180, 365, 0].includes(v) && localStorage.getItem("pinRangeDays") !== null ? v : 90;
+    } catch {
+      return 90;
+    }
+  });
+  const chooseRange = (d: number) => {
+    setRangeDays(d);
+    try {
+      localStorage.setItem("pinRangeDays", String(d));
+    } catch {
+      // Storage unavailable: the choice lasts until the page reloads.
+    }
+  };
   const [armedType, setArmedType] = useState<PinType | null>(null);
   const initialCenter = useRef<[number, number]>([39.8283, -98.5795]);
   const [mapCenter, setMapCenter] = useState<[number, number] | null>(null);
@@ -217,19 +234,22 @@ export function MapView() {
     let active = true;
     (async () => {
       try {
-        const rows = await fetchAllPaged<any>(() =>
-          supabase
+        const cutoff = rangeDays > 0 ? new Date(Date.now() - rangeDays * 86_400_000).toISOString() : null;
+        const rows = await fetchAllPaged<any>(() => {
+          let q = supabase
             .from("pins")
             .select("id, user_id, latitude, longitude, pin_type, created_at")
-            .is("archived_at", null)
+            .is("archived_at", null);
+          if (cutoff) q = q.gte("updated_at", cutoff);
+          return q
             .in("pin_type", allowedPinTypes)
             .gte("latitude", bounds.south)
             .lte("latitude", bounds.north)
             .gte("longitude", bounds.west)
             .lte("longitude", bounds.east)
             .order("created_at", { ascending: false })
-            .limit(5000),
-        );
+            .limit(5000);
+        });
         if (!active || seq !== loadSeqRef.current) return;
         setPins(rows as PinWithProfile[]);
       } catch {
@@ -239,7 +259,7 @@ export function MapView() {
     return () => {
       active = false;
     };
-  }, [bounds, allowedPinTypes]);
+  }, [bounds, allowedPinTypes, rangeDays]);
 
 
   // Subscribe to realtime — bump bounds to trigger refetch on any change
@@ -361,6 +381,11 @@ export function MapView() {
                 <Button variant="secondary" size="sm" className="h-11 shadow-lg gap-2" data-tour="filter">
                   <Filter className="h-4 w-4" />
                   Filter
+                  {rangeDays !== 90 && (
+                    <span className="text-[10px] rounded bg-primary text-primary-foreground px-1.5 py-0.5">
+                      {RANGES.find((r) => r.days === rangeDays)?.short}
+                    </span>
+                  )}
                 </Button>
               </PopoverTrigger>
               <PopoverContent align="start" className="w-64 p-3">
@@ -378,6 +403,27 @@ export function MapView() {
                     >
                       {showOnlyMine ? "Showing only my pins" : "Showing all team pins"}
                     </button>
+                  </div>
+                  <div>
+                    <p className="text-xs font-medium text-muted-foreground px-1 mb-1.5">Show pins from</p>
+                    <div className="grid grid-cols-4 gap-1">
+                      {RANGES.map((r) => (
+                        <button
+                          key={r.days}
+                          type="button"
+                          onClick={() => chooseRange(r.days)}
+                          className={cn(
+                            "text-xs py-1.5 rounded-md border transition-colors",
+                            rangeDays === r.days ? "bg-primary text-primary-foreground border-primary" : "border-border hover:bg-accent",
+                          )}
+                        >
+                          {r.label}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="text-[11px] text-muted-foreground px-1 mt-1">
+                      Older pins are saved. Pick a longer range to see past neighbourhoods.
+                    </p>
                   </div>
                   <div className="space-y-1.5">
                     <p className="text-xs font-medium text-muted-foreground px-1 mb-1">Pin types</p>
@@ -694,3 +740,10 @@ export function MapView() {
     </div>
   );
 }
+
+const RANGES = [
+  { days: 90, label: "3 mo", short: "3 mo" },
+  { days: 180, label: "6 mo", short: "6 mo" },
+  { days: 365, label: "1 yr", short: "1 yr" },
+  { days: 0, label: "All", short: "All time" },
+];
