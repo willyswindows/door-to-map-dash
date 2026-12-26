@@ -162,7 +162,7 @@ function Measurer({ mode, center, title, onClose, onUse }: Parameters<typeof Mea
 function Shapes({ shapes, mode, onEdit }: { shapes: LatLng[][]; mode: MeasureMode; onEdit: (s: LatLng[][]) => void }) {
   const map = useMap();
   const maps = useMapsLibrary("maps");
-  const drawn = useRef<(google.maps.Polygon | google.maps.Polyline)[]>([]);
+  const drawn = useRef<(google.maps.Polygon | google.maps.Polyline | google.maps.Marker)[]>([]);
   const editRef = useRef(onEdit);
   editRef.current = onEdit;
   const shapesRef = useRef(shapes);
@@ -171,15 +171,18 @@ function Shapes({ shapes, mode, onEdit }: { shapes: LatLng[][]; mode: MeasureMod
   useEffect(() => {
     if (!map || !maps) return;
     drawn.current.forEach((d) => d.setMap(null));
-    drawn.current = shapes.map((s, i) => {
+    drawn.current = [];
+    shapes.forEach((s, i) => {
+      if (!s.length) return; // nothing tapped yet for this shape
       const color = COLORS[i % COLORS.length];
-      const path = s.map((p) => ({ lat: p.lat, lng: p.lng }));
+      // Always build from an MVCArray so there's a path to listen to, even with one point.
+      const path = new google.maps.MVCArray(s.map((p) => new google.maps.LatLng(p.lat, p.lng)));
       const common = { map, editable: true, clickable: true, strokeColor: color, strokeWeight: 3, strokeOpacity: 1 };
       const obj =
         mode === "area"
           ? new maps.Polygon({ ...common, paths: path, fillColor: color, fillOpacity: 0.25 })
           : new maps.Polyline({ ...common, path });
-      const mvc = obj instanceof google.maps.Polygon ? obj.getPath() : obj.getPath();
+      const mvc = path;
       const sync = () => {
         const pts = mvc.getArray().map((ll) => ({ lat: ll.lat(), lng: ll.lng() }));
         const next = shapesRef.current.map((x) => [...x]);
@@ -196,7 +199,18 @@ function Shapes({ shapes, mode, onEdit }: { shapes: LatLng[][]; mode: MeasureMod
         next[next.length - 1].push({ lat: e.latLng.lat(), lng: e.latLng.lng() });
         editRef.current(next);
       });
-      return obj;
+      drawn.current.push(obj);
+      // A single first point isn't visible as a line, so mark it with a dot.
+      if (s.length === 1) {
+        drawn.current.push(
+          new google.maps.Marker({
+            map,
+            position: s[0],
+            clickable: false,
+            icon: { path: google.maps.SymbolPath.CIRCLE, scale: 5, fillColor: color, fillOpacity: 1, strokeColor: "#000", strokeWeight: 1 },
+          }),
+        );
+      }
     });
     return () => drawn.current.forEach((d) => d.setMap(null));
     // Redraw when the number of points changes (adds/undo), not on every drag.
