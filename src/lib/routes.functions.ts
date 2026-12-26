@@ -102,11 +102,14 @@ export async function estimateHouses(poly: LatLng[]): Promise<number> {
   // Public OpenStreetMap servers: try each with a time limit so a busy server never hangs the app.
   let res: Response | null = null;
   let lastProblem = "";
-  for (const host of [
+  const hosts = [
     "https://overpass-api.de/api/interpreter",
     "https://overpass.private.coffee/api/interpreter",
     "https://overpass.kumi.systems/api/interpreter",
-  ]) {
+  ];
+  // Two rounds through the servers, with a short pause, since busy servers often answer 429/504 briefly.
+  for (const host of [...hosts, ...hosts]) {
+    if (lastProblem) await new Promise((r) => setTimeout(r, 1200));
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 20_000);
     try {

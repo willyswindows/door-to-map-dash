@@ -44,6 +44,7 @@ function RoutesPage() {
   const [assignFor, setAssignFor] = useState<RouteRow | null>(null);
   const [newCity, setNewCity] = useState("");
   const countingRef = useRef(false);
+  const [countFailed, setCountFailed] = useState<Set<string>>(new Set());
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -53,11 +54,14 @@ function RoutesPage() {
       const res = await routeStatsFn({ data: { accessToken: token } }).catch(() => null);
       if (res?.ok) setStats(res.stats ?? {});
       // Count houses for any route that doesn't have a count yet (new or redrawn).
-      if (routes.some((r) => r.door_estimate == null) && !countingRef.current) {
+      // Count houses for routes that don't have a count yet, one at a time.
+      if (!countingRef.current) {
         countingRef.current = true;
-        const c = await countRouteHousesFn({ data: { accessToken: token } }).catch(() => null);
+        for (const r of routes.filter((x) => x.door_estimate == null && !countFailed.has(x.id))) {
+          const c = await countRouteHousesFn({ data: { accessToken: token, routeId: r.id } }).catch(() => null);
+          if (!c?.ok) setCountFailed((f) => new Set(f).add(r.id));
+        }
         countingRef.current = false;
-        if (c && !c.ok && c.error) toast.error(c.error);
       }
     })();
   }, [routes.length, routes.map((r) => r.door_estimate ?? "x").join()]);
@@ -67,8 +71,14 @@ function RoutesPage() {
     if (!token) return;
     toast.message("Counting houses…");
     const res = await countRouteHousesFn({ data: { accessToken: token, routeId: r.id } }).catch(() => null);
-    if (res?.ok) toast.success(`${housesLabel(res.counts?.[r.id])} in this route`);
-    else toast.error(res?.error ?? "Couldn't count houses.");
+    if (res?.ok) {
+      toast.success(`${housesLabel(res.counts?.[r.id])} in this route`);
+      setCountFailed((f) => {
+        const n = new Set(f);
+        n.delete(r.id);
+        return n;
+      });
+    } else toast.error(res?.error ?? "Couldn't count houses.");
   };
 
   const cityName = (id: string) => cities.find((c) => c.id === id)?.name;
@@ -195,6 +205,7 @@ function RoutesPage() {
                       onMove={(d) => move(r, d)}
                       onRename={() => rename(r)}
                       onRecount={() => recount(r)}
+                      countFailed={countFailed.has(r.id)}
                       onRedraw={() => navigate({ to: "/", search: { drawRoute: c.id, redraw: r.id } as never })}
                       onDelete={() => remove(r)}
                     />
@@ -247,6 +258,7 @@ function RouteItem(props: {
   onMove: (dir: -1 | 1) => void;
   onRename: () => void;
   onRecount: () => void;
+  countFailed?: boolean;
   onRedraw: () => void;
   onDelete: () => void;
 }) {
@@ -261,7 +273,13 @@ function RouteItem(props: {
       <div className="flex-1 min-w-0">
         <div className="font-medium text-sm truncate">{props.label}</div>
         <div className="text-xs text-muted-foreground">
-          <span className="font-medium text-foreground">{housesLabel(r.door_estimate) ?? "Counting houses…"}</span>
+          {r.door_estimate == null && props.countFailed ? (
+            <button type="button" className="font-medium text-amber-700 underline" onClick={props.onRecount}>
+              Houses not counted yet · tap to retry
+            </button>
+          ) : (
+            <span className="font-medium text-foreground">{housesLabel(r.door_estimate) ?? "Counting houses…"}</span>
+          )}
           {s &&
             ` · ${s.doors.toLocaleString()} knocked${r.door_estimate != null ? ` · ≈ ${Math.max(0, r.door_estimate - s.doors).toLocaleString()} left` : ""} · ${s.lastKnocked ? `last ${formatDistanceToNow(new Date(s.lastKnocked), { addSuffix: true })}` : "never worked"}`}
         </div>
