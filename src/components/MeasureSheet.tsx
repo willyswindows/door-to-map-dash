@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { APIProvider, Map as GMap, useMap, useMapsLibrary, type MapMouseEvent } from "@vis.gl/react-google-maps";
 import { loadGoogleMapsKey } from "@/lib/maps-key";
 import { Button } from "@/components/ui/button";
-import { Check, Plus, Trash2, Undo2, X } from "lucide-react";
+import { Check, Loader2, Plus, Sparkles, Trash2, Undo2, X } from "lucide-react";
 
 /**
  * Satellite measuring tool for quotes, like Google Earth's ruler:
@@ -46,11 +46,55 @@ export function MeasureSheet(props: {
   );
 }
 
+type AutoRoof = { sqft: number; date: string; old: boolean; quality: string; box: { sw: LatLng; ne: LatLng } };
+
+/** Google Solar API: footprint of the building nearest the pin. The Maps key is website-restricted, so this runs in the browser. */
+async function autoRoof(lat: number, lng: number): Promise<AutoRoof> {
+  const key = await loadGoogleMapsKey();
+  const r = await fetch(
+    `https://solar.googleapis.com/v1/buildingInsights:findClosest?location.latitude=${lat}&location.longitude=${lng}&requiredQuality=LOW&key=${key}`,
+  );
+  const j = await r.json();
+  if (!r.ok || j.error) {
+    throw new Error(j.error?.status === "NOT_FOUND" ? "Google has no roof data for this house." : "Couldn't get roof data right now.");
+  }
+  const m2 = j.solarPotential?.wholeRoofStats?.groundAreaMeters2 ?? j.solarPotential?.wholeRoofStats?.areaMeters2;
+  if (!m2) throw new Error("Google has no roof data for this house.");
+  const d = j.imageryDate ?? {};
+  const taken = new Date(d.year ?? 2000, (d.month ?? 1) - 1, 1);
+  return {
+    sqft: Math.round(m2 * SQFT_PER_M2),
+    date: taken.toLocaleDateString("en-US", { month: "short", year: "numeric" }),
+    old: Date.now() - taken.getTime() > 3 * 365 * 86_400_000,
+    quality: String(j.imageryQuality ?? "").toLowerCase(),
+    box: {
+      sw: { lat: j.boundingBox.sw.latitude, lng: j.boundingBox.sw.longitude },
+      ne: { lat: j.boundingBox.ne.latitude, lng: j.boundingBox.ne.longitude },
+    },
+  };
+}
+
 function Measurer({ mode, center, title, onClose, onUse }: Parameters<typeof MeasureSheet>[0]) {
   // Each shape (area) or run (length) is a list of points; the last one is the one being drawn.
   const [shapes, setShapes] = useState<LatLng[][]>([[]]);
   const [total, setTotal] = useState(0);
   const geometry = useMapsLibrary("geometry");
+  // Roof size from Google's Solar data (area mode only); manual tracing stays available.
+  const [auto, setAuto] = useState<AutoRoof | null>(null);
+  const [autoBusy, setAutoBusy] = useState(false);
+  const [autoError, setAutoError] = useState<string | null>(null);
+  const runAuto = async () => {
+    if (!center) return;
+    setAutoBusy(true);
+    setAutoError(null);
+    try {
+      setAuto(await autoRoof(center.lat, center.lng));
+    } catch (e) {
+      setAutoError(e instanceof Error ? e.message : "Couldn't get roof data.");
+    } finally {
+      setAutoBusy(false);
+    }
+  };
 
   const onClick = useCallback((e: MapMouseEvent) => {
     const ll = e.detail.latLng;
@@ -93,6 +137,7 @@ function Measurer({ mode, center, title, onClose, onUse }: Parameters<typeof Mea
         style={{ width: "100%", height: "100%" }}
       >
         <Shapes shapes={shapes} mode={mode} onEdit={setShapes} />
+        {auto && <AutoBox box={auto.box} />}
       </GMap>
 
       {/* Header */}
@@ -110,6 +155,36 @@ function Measurer({ mode, center, title, onClose, onUse }: Parameters<typeof Mea
 
       {/* Footer */}
       <div className="absolute bottom-0 inset-x-0 p-3 pb-[calc(env(safe-area-inset-bottom)+12px)] space-y-2">
+        {mode === "area" && (
+          <div className="rounded-2xl bg-card shadow-xl p-3">
+            {!auto ? (
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-xs text-muted-foreground">
+                  {autoError ?? "Let Google measure the roof footprint for this house."}
+                </div>
+                <Button size="sm" variant="secondary" onClick={runAuto} disabled={autoBusy || !center} className="shrink-0">
+                  {autoBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4 mr-1" />}
+                  {autoBusy ? "" : autoError ? "Try again" : "Auto-measure"}
+                </Button>
+              </div>
+            ) : (
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold">
+                    Google roof data: {auto.sqft.toLocaleString()} sq ft
+                  </div>
+                  <div className={`text-[11px] ${auto.old ? "text-amber-700" : "text-muted-foreground"}`}>
+                    Photo from {auto.date}
+                    {auto.old ? " — check the house looks the same today" : ""}. Make sure the dashed box is this house.
+                  </div>
+                </div>
+                <Button size="sm" onClick={() => onUse(auto.sqft)} className="shrink-0">
+                  <Check className="h-4 w-4 mr-1" /> Use
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
         <div className="rounded-2xl bg-card shadow-xl p-3">
           <div className="flex items-end justify-between">
             <div>
@@ -217,5 +292,44 @@ function Shapes({ shapes, mode, onEdit }: { shapes: LatLng[][]; mode: MeasureMod
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, maps, mode, shapes.map((s) => s.length).join()]);
 
+  return null;
+}
+
+/** Dashed outline of the building Google measured, so the rep can confirm it's the right house. */
+function AutoBox({ box }: { box: { sw: LatLng; ne: LatLng } }) {
+  const map = useMap();
+  const maps = useMapsLibrary("maps");
+  useEffect(() => {
+    if (!map || !maps) return;
+    const rect = new maps.Rectangle({
+      map,
+      bounds: { south: box.sw.lat, west: box.sw.lng, north: box.ne.lat, east: box.ne.lng },
+      strokeColor: "#ffffff",
+      strokeWeight: 2,
+      strokeOpacity: 0.95,
+      fillColor: "#ffffff",
+      fillOpacity: 0.08,
+      clickable: false,
+      zIndex: 0,
+    });
+    // Dashed look: overlay a dashed polyline on the same edges.
+    const dash = new maps.Polyline({
+      map,
+      path: [
+        { lat: box.sw.lat, lng: box.sw.lng },
+        { lat: box.sw.lat, lng: box.ne.lng },
+        { lat: box.ne.lat, lng: box.ne.lng },
+        { lat: box.ne.lat, lng: box.sw.lng },
+        { lat: box.sw.lat, lng: box.sw.lng },
+      ],
+      strokeOpacity: 0,
+      icons: [{ icon: { path: "M 0,-1 0,1", strokeOpacity: 1, strokeColor: "#000", scale: 2 }, offset: "0", repeat: "10px" }],
+      clickable: false,
+    });
+    return () => {
+      rect.setMap(null);
+      dash.setMap(null);
+    };
+  }, [map, maps, box]);
   return null;
 }
