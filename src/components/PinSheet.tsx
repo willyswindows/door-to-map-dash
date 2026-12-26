@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { sendChannels, sendQuoteFn, syncQuoteStatusesFn } from "@/lib/jobber.functions";
 import { QuoteSheet } from "@/components/QuoteSheet";
+import { canMarkPins } from "@/lib/shift-guard";
 import { SlotPicker, slotShort } from "@/components/SlotPicker";
 import { PLANS, type PlanType } from "@/lib/pricing";
 import { format } from "date-fns";
@@ -171,6 +172,7 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
     if (lat == null || lng == null) return;
 
     const type = typeOverride ?? pinType;
+    if (!(await canMarkPins(user.id, isAdmin))) return;
     setSaving(true);
     let error;
     let pinId: string | undefined;

@@ -10,6 +10,7 @@ import { AddressSearch } from "@/components/AddressSearch";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ShiftTargetsSheet } from "@/components/OpenSlots";
+import { canMarkPins } from "@/lib/shift-guard";
 import { Tour, type TourStep } from "@/components/Tour";
 import { ClockButton } from "@/components/ClockButton";
 import { useTour } from "@/hooks/use-tour";
@@ -313,6 +314,7 @@ export function MapView() {
       return;
     }
     setSelected(null);
+    if (user && !(await canMarkPins(user.id, isAdmin))) return;
     if (armedType && user) {
       // Fast quick-drop: insert immediately, no sheet
       const type = armedType;
@@ -345,6 +347,7 @@ export function MapView() {
   };
 
   const handlePinDragEnd = async (pinId: string, lat: number, lng: number) => {
+    if (user && !(await canMarkPins(user.id, isAdmin))) return;
     setPins((prev) =>
       prev.map((p) => (p.id === pinId ? { ...p, latitude: lat, longitude: lng } : p)),
     );

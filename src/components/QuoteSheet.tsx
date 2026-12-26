@@ -22,6 +22,7 @@ import type { PinRecord } from "@/components/PinSheet";
 import { cn } from "@/lib/utils";
 import { isEmailFormatValid, normalizeEmail, suggestEmail } from "@/lib/email-check";
 import { checkEmailDomainFn } from "@/lib/email.functions";
+import { canMarkPins } from "@/lib/shift-guard";
 import { toast } from "sonner";
 import { Minus, Plus, Search, X } from "lucide-react";
 
@@ -143,7 +144,7 @@ function VisitSummary({ visit, note }: { visit: VisitPrice; note?: string }) {
 }
 
 export function QuoteSheet({ pin, onClose, onSaved }: QuoteSheetProps) {
-  const { user } = useAuth();
+  const { user, isAdmin } = useAuth();
   const open = pin !== null;
 
   const [firstName, setFirstName] = useState("");
@@ -255,6 +256,7 @@ export function QuoteSheet({ pin, onClose, onSaved }: QuoteSheetProps) {
 
   const handleSave = async () => {
     if (!pin || !user) return;
+    if (!(await canMarkPins(user.id, isAdmin))) return;
     if (!firstName.trim()) {
       toast.error("Enter the customer's first name.");
       return;

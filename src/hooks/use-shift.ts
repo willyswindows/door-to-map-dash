@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
+import { setShiftActive } from "@/lib/shift-guard";
 
 export interface ActiveShift {
   id: string;
@@ -56,6 +57,7 @@ export function useShift() {
         console.error("load active shift", error);
       }
       setActiveShift(data ?? null);
+      setShiftActive(user.id, !!data);
       setLoading(false);
     })();
     return () => {
@@ -132,6 +134,7 @@ export function useShift() {
       return;
     }
     setActiveShift(data);
+    setShiftActive(user.id, true);
     // Record an immediate ping so admins see the rep's start location right away
     if (lat != null && lng != null) {
       void supabase.from("location_pings").insert({
@@ -179,6 +182,7 @@ export function useShift() {
       return;
     }
     setActiveShift(null);
+    setShiftActive(user.id, false);
     const hrs = Math.floor(totalMinutes / 60);
     const mins = totalMinutes % 60;
     toast.success(
