@@ -1,0 +1,207 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { APIProvider, Map as GMap, useMap, useMapsLibrary, type MapMouseEvent } from "@vis.gl/react-google-maps";
+import { loadGoogleMapsKey } from "@/lib/maps-key";
+import { Button } from "@/components/ui/button";
+import { Check, Plus, Trash2, Undo2, X } from "lucide-react";
+
+/**
+ * Satellite measuring tool for quotes, like Google Earth's ruler:
+ * - "area": tap around a roof outline (footprint from above) → square feet. Several shapes add up.
+ * - "length": tap along each gutter run → linear feet. Several runs add up.
+ * Corners can be dragged after placing them.
+ */
+export type MeasureMode = "area" | "length";
+type LatLng = { lat: number; lng: number };
+
+const SQFT_PER_M2 = 10.7639;
+const FT_PER_M = 3.28084;
+const COLORS = ["#facc15", "#22d3ee", "#f472b6", "#a3e635", "#fb923c"];
+
+export function MeasureSheet(props: {
+  open: boolean;
+  mode: MeasureMode;
+  center: { lat: number; lng: number } | null;
+  title: string;
+  onClose: () => void;
+  onUse: (value: number) => void;
+}) {
+  const [key, setKey] = useState<string | null>(null);
+  useEffect(() => {
+    if (props.open && !key) void loadGoogleMapsKey().then(setKey).catch(() => setKey(""));
+  }, [props.open, key]);
+  if (!props.open || typeof document === "undefined") return null;
+  // Rendered on top of the quote sheet; pointer-events re-enabled because the sheet blocks the rest of the page.
+  return createPortal(
+    <div className="fixed inset-0 z-[1200] bg-black" style={{ pointerEvents: "auto" }}>
+      {key ? (
+        <APIProvider apiKey={key} libraries={["places", "marker"]}>
+          <Measurer {...props} />
+        </APIProvider>
+      ) : (
+        <div className="h-full flex items-center justify-center text-white text-sm">{key === "" ? "Map unavailable" : "Loading satellite view…"}</div>
+      )}
+    </div>,
+    document.body,
+  );
+}
+
+function Measurer({ mode, center, title, onClose, onUse }: Parameters<typeof MeasureSheet>[0]) {
+  // Each shape (area) or run (length) is a list of points; the last one is the one being drawn.
+  const [shapes, setShapes] = useState<LatLng[][]>([[]]);
+  const [total, setTotal] = useState(0);
+  const geometry = useMapsLibrary("geometry");
+
+  const onClick = useCallback((e: MapMouseEvent) => {
+    const ll = e.detail.latLng;
+    if (!ll) return;
+    setShapes((s) => {
+      const copy = s.map((x) => [...x]);
+      copy[copy.length - 1].push({ lat: ll.lat, lng: ll.lng });
+      return copy;
+    });
+  }, []);
+
+  // Live total.
+  useEffect(() => {
+    if (!geometry) return;
+    let t = 0;
+    for (const s of shapes) {
+      const path = s.map((p) => new google.maps.LatLng(p.lat, p.lng));
+      if (mode === "area" && path.length >= 3) t += geometry.spherical.computeArea(path) * SQFT_PER_M2;
+      if (mode === "length" && path.length >= 2) t += geometry.spherical.computeLength(path) * FT_PER_M;
+    }
+    setTotal(Math.round(t));
+  }, [shapes, geometry, mode]);
+
+  const current = shapes[shapes.length - 1];
+  const canAddShape = mode === "area" ? current.length >= 3 : current.length >= 2;
+  const unit = mode === "area" ? "sq ft" : "ft";
+
+  return (
+    <div className="h-full w-full relative">
+      <GMap
+        defaultCenter={center ?? { lat: 49.05, lng: -122.3 }}
+        defaultZoom={20}
+        mapTypeId="satellite"
+        tilt={0}
+        gestureHandling="greedy"
+        disableDefaultUI
+        disableDoubleClickZoom
+        clickableIcons={false}
+        onClick={onClick}
+        style={{ width: "100%", height: "100%" }}
+      >
+        <Shapes shapes={shapes} mode={mode} onEdit={setShapes} />
+      </GMap>
+
+      {/* Header */}
+      <div className="absolute top-0 inset-x-0 p-3 flex items-start gap-2 pointer-events-none">
+        <Button size="icon" variant="secondary" className="h-10 w-10 shadow-lg pointer-events-auto" onClick={onClose} aria-label="Close">
+          <X className="h-5 w-5" />
+        </Button>
+        <div className="flex-1 rounded-xl bg-black/70 text-white px-3 py-2 text-xs leading-snug">
+          <div className="font-semibold text-sm">{title}</div>
+          {mode === "area"
+            ? "Tap each corner of the roof, seen from above. Drag a corner to adjust. Add another shape for a garage or addition."
+            : "Tap along a gutter run, corner to corner. Start a new run for each separate edge with gutters."}
+        </div>
+      </div>
+
+      {/* Footer */}
+      <div className="absolute bottom-0 inset-x-0 p-3 pb-[calc(env(safe-area-inset-bottom)+12px)] space-y-2">
+        <div className="rounded-2xl bg-card shadow-xl p-3">
+          <div className="flex items-end justify-between">
+            <div>
+              <div className="text-xs text-muted-foreground">
+                {mode === "area" ? "Footprint" : "Gutter length"}
+                {shapes.filter((s) => s.length).length > 1 ? ` · ${shapes.filter((s) => s.length).length} ${mode === "area" ? "shapes" : "runs"}` : ""}
+              </div>
+              <div className="text-3xl font-bold tabular-nums">
+                {total.toLocaleString()} <span className="text-base font-medium text-muted-foreground">{unit}</span>
+              </div>
+            </div>
+            <div className="flex gap-1">
+              <Button
+                size="icon"
+                variant="outline"
+                className="h-10 w-10"
+                aria-label="Undo last point"
+                disabled={shapes.length === 1 && current.length === 0}
+                onClick={() =>
+                  setShapes((s) => {
+                    const copy = s.map((x) => [...x]);
+                    if (copy[copy.length - 1].length) copy[copy.length - 1].pop();
+                    else if (copy.length > 1) copy.pop();
+                    return copy;
+                  })
+                }
+              >
+                <Undo2 className="h-4 w-4" />
+              </Button>
+              <Button size="icon" variant="outline" className="h-10 w-10" aria-label="Clear" onClick={() => setShapes([[]])}>
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+          <div className="flex gap-2 mt-3">
+            <Button variant="outline" className="flex-1 h-11" disabled={!canAddShape} onClick={() => setShapes((s) => [...s, []])}>
+              <Plus className="h-4 w-4 mr-1" /> {mode === "area" ? "Add shape" : "New run"}
+            </Button>
+            <Button className="flex-1 h-11" disabled={total <= 0} onClick={() => onUse(total)}>
+              <Check className="h-4 w-4 mr-1" /> Use {total.toLocaleString()} {unit}
+            </Button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Draws the shapes/runs on the map with draggable corners, and reports edits back. */
+function Shapes({ shapes, mode, onEdit }: { shapes: LatLng[][]; mode: MeasureMode; onEdit: (s: LatLng[][]) => void }) {
+  const map = useMap();
+  const maps = useMapsLibrary("maps");
+  const drawn = useRef<(google.maps.Polygon | google.maps.Polyline)[]>([]);
+  const editRef = useRef(onEdit);
+  editRef.current = onEdit;
+  const shapesRef = useRef(shapes);
+  shapesRef.current = shapes;
+
+  useEffect(() => {
+    if (!map || !maps) return;
+    drawn.current.forEach((d) => d.setMap(null));
+    drawn.current = shapes.map((s, i) => {
+      const color = COLORS[i % COLORS.length];
+      const path = s.map((p) => ({ lat: p.lat, lng: p.lng }));
+      const common = { map, editable: true, clickable: true, strokeColor: color, strokeWeight: 3, strokeOpacity: 1 };
+      const obj =
+        mode === "area"
+          ? new maps.Polygon({ ...common, paths: path, fillColor: color, fillOpacity: 0.25 })
+          : new maps.Polyline({ ...common, path });
+      const mvc = obj instanceof google.maps.Polygon ? obj.getPath() : obj.getPath();
+      const sync = () => {
+        const pts = mvc.getArray().map((ll) => ({ lat: ll.lat(), lng: ll.lng() }));
+        const next = shapesRef.current.map((x) => [...x]);
+        next[i] = pts;
+        editRef.current(next);
+      };
+      // Dragging a corner (or the midpoint handle) updates the measurement.
+      mvc.addListener("set_at", sync);
+      mvc.addListener("insert_at", sync);
+      // Taps on the shape itself still add a point to the shape being drawn.
+      obj.addListener("click", (e: google.maps.PolyMouseEvent) => {
+        if (e.vertex != null || e.edge != null || !e.latLng) return;
+        const next = shapesRef.current.map((x) => [...x]);
+        next[next.length - 1].push({ lat: e.latLng.lat(), lng: e.latLng.lng() });
+        editRef.current(next);
+      });
+      return obj;
+    });
+    return () => drawn.current.forEach((d) => d.setMap(null));
+    // Redraw when the number of points changes (adds/undo), not on every drag.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, maps, mode, shapes.map((s) => s.length).join()]);
+
+  return null;
+}

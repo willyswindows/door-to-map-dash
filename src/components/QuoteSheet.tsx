@@ -24,7 +24,8 @@ import { isEmailFormatValid, normalizeEmail, suggestEmail } from "@/lib/email-ch
 import { checkEmailDomainFn } from "@/lib/email.functions";
 import { canMarkPins } from "@/lib/shift-guard";
 import { toast } from "sonner";
-import { Minus, Plus, Search, X } from "lucide-react";
+import { Minus, Plus, Ruler, Search, X } from "lucide-react";
+import { MeasureSheet, type MeasureMode } from "@/components/MeasureSheet";
 
 const money = (n: number) =>
   n.toLocaleString("en-CA", { style: "currency", currency: "CAD", minimumFractionDigits: 2 });
@@ -52,16 +53,25 @@ function NumberField({
   onChange,
   suffix,
   hint,
+  onMeasure,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   suffix?: string;
   hint?: string;
+  onMeasure?: () => void;
 }) {
   return (
     <div className="space-y-1">
-      <Label className="text-xs">{label}</Label>
+      <div className="flex items-center justify-between">
+        <Label className="text-xs">{label}</Label>
+        {onMeasure && (
+          <button type="button" onClick={onMeasure} className="text-xs font-medium text-primary flex items-center gap-1">
+            <Ruler className="h-3.5 w-3.5" /> Measure on map
+          </button>
+        )}
+      </div>
       <div className="relative">
         <Input
           type="number"
@@ -160,6 +170,8 @@ export function QuoteSheet({ pin, onClose, onSaved }: QuoteSheetProps) {
   const [gutterType, setGutterType] = useState<GutterType>("interior");
   const [roofSqFt, setRoofSqFt] = useState("");
   const [washSqFt, setWashSqFt] = useState("");
+  // Measuring on the satellite map: which field it fills.
+  const [measuring, setMeasuring] = useState<null | { field: "gutters" | "roof" | "wash"; mode: MeasureMode; title: string }>(null);
   const [stories, setStories] = useState("2");
   const [siding, setSiding] = useState<SidingType>("vinyl");
   const [addOns, setAddOns] = useState<{ jobberId: string; quantity: number }[]>([]);
@@ -315,9 +327,40 @@ export function QuoteSheet({ pin, onClose, onSaved }: QuoteSheetProps) {
     onClose();
   };
 
+  const applyMeasure = (value: number) => {
+    if (!measuring) return;
+    const v = String(value);
+    if (measuring.field === "gutters") setGutterFt(v);
+    if (measuring.field === "roof") {
+      setRoofSqFt(v);
+      if (!washSqFt) toast("Roof footprint saved", { action: { label: "Use for house wash too", onClick: () => setWashSqFt(v) } });
+    }
+    if (measuring.field === "wash") {
+      setWashSqFt(v);
+      if (!roofSqFt) toast("House footprint saved", { action: { label: "Use for roof too", onClick: () => setRoofSqFt(v) } });
+    }
+    setMeasuring(null);
+  };
+
   return (
+    <>
+    <MeasureSheet
+      open={!!measuring}
+      mode={measuring?.mode ?? "area"}
+      title={measuring?.title ?? ""}
+      center={pin ? { lat: pin.latitude, lng: pin.longitude } : null}
+      onClose={() => setMeasuring(null)}
+      onUse={applyMeasure}
+    />
     <Sheet open={open} onOpenChange={(v) => !v && onClose()}>
-      <SheetContent side="bottom" className="rounded-t-3xl h-[94vh] overflow-y-auto p-0 z-[1100]">
+      <SheetContent
+        side="bottom"
+        className="rounded-t-3xl h-[94vh] overflow-y-auto p-0 z-[1100]"
+        // While the measuring map is open on top, taps there must not close the quote.
+        onPointerDownOutside={(e) => measuring && e.preventDefault()}
+        onInteractOutside={(e) => measuring && e.preventDefault()}
+        onFocusOutside={(e) => measuring && e.preventDefault()}
+      >
         <div className="px-5 pt-5 pb-3 border-b border-border sticky top-0 bg-card z-10">
           <div className="mx-auto h-1.5 w-12 rounded-full bg-muted mb-3" />
           <SheetHeader className="text-left">
@@ -395,7 +438,13 @@ export function QuoteSheet({ pin, onClose, onSaved }: QuoteSheetProps) {
           {/* Gutters & roof */}
           <section className="space-y-2">
             <h3 className="text-sm font-semibold">Gutters & roof</h3>
-            <NumberField label="Gutter length" value={gutterFt} onChange={setGutterFt} suffix="ft" />
+            <NumberField
+              label="Gutter length"
+              value={gutterFt}
+              onChange={setGutterFt}
+              suffix="ft"
+              onMeasure={() => setMeasuring({ field: "gutters", mode: "length", title: "Measure gutters" })}
+            />
             <ChoiceRow
               value={gutterType}
               onChange={setGutterType}
@@ -406,6 +455,7 @@ export function QuoteSheet({ pin, onClose, onSaved }: QuoteSheetProps) {
               value={roofSqFt}
               onChange={setRoofSqFt}
               suffix="sq ft"
+              onMeasure={() => setMeasuring({ field: "roof", mode: "area", title: "Measure roof (footprint from above)" })}
               hint="Roof cleaning includes gutter cleaning — enter gutter length too."
             />
           </section>
@@ -418,6 +468,7 @@ export function QuoteSheet({ pin, onClose, onSaved }: QuoteSheetProps) {
               value={washSqFt}
               onChange={setWashSqFt}
               suffix="sq ft"
+              onMeasure={() => setMeasuring({ field: "wash", mode: "area", title: "Measure house (footprint from above)" })}
               hint="Includes an exterior window clean at $7/pane — enter exterior panes above."
             />
             <Label className="text-xs">Stories</Label>
@@ -546,5 +597,6 @@ export function QuoteSheet({ pin, onClose, onSaved }: QuoteSheetProps) {
         </div>
       </SheetContent>
     </Sheet>
+    </>
   );
 }
