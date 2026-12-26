@@ -19,7 +19,7 @@ export function useRoutes() {
   const load = useCallback(async () => {
     const [c, r, a, p] = await Promise.all([
       supabase.from("route_cities").select("id, name, sort").order("sort").order("name"),
-      supabase.from("routes").select("id, city_id, number, nickname, polygon, color, notes").order("number"),
+      supabase.from("routes").select("id, city_id, number, nickname, polygon, color, notes, door_estimate").order("number"),
       supabase.from("route_assignments").select("id, route_id, user_id, starts_on, ends_on").order("starts_on"),
       supabase.from("profiles").select("id, full_name, email").order("full_name"),
     ]);

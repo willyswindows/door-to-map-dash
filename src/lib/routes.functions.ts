@@ -68,3 +68,93 @@ export const routeStatsFn = createServerFn({ method: "POST" })
     }
     return { ok: true, stats };
   });
+
+// ---------- House counts ----------
+
+const SKIP = new Set([
+  "garage", "garages", "shed", "carport", "roof", "hut", "cabin", "barn", "farm_auxiliary", "greenhouse", "stable",
+  "commercial", "industrial", "retail", "warehouse", "office", "supermarket", "school", "kindergarten", "university",
+  "church", "chapel", "mosque", "temple", "public", "civic", "government", "hospital", "fire_station", "train_station",
+  "transportation", "parking", "service", "storage_tank", "silo", "construction", "ruins", "boathouse", "bunker",
+  "sports_hall", "hotel", "college", "manufacture", "toilets", "kiosk", "gazebo", "pavilion",
+]);
+
+/** Area in m² of a lat/lng ring (equirectangular, fine at house scale). */
+function ringArea(ring: { lat: number; lon: number }[]) {
+  if (ring.length < 3) return 0;
+  const lat0 = (ring[0].lat * Math.PI) / 180;
+  const mx = 111_320 * Math.cos(lat0), my = 110_540;
+  let a = 0;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    a += (ring[j].lon * mx) * (ring[i].lat * my) - (ring[i].lon * mx) * (ring[j].lat * my);
+  }
+  return Math.abs(a / 2);
+}
+
+/**
+ * Estimated houses inside a polygon, from OpenStreetMap buildings: houses/duplexes count 1 (2 for a duplex),
+ * townhouse rows count by size, untagged buildings count if house-sized (55–600 m²); garages, sheds, shops,
+ * farms and public buildings are skipped. Apartment blocks count once (one door to knock).
+ */
+export async function estimateHouses(poly: LatLng[]): Promise<number> {
+  const polyStr = poly.map(([lat, lng]) => `${lat.toFixed(6)} ${lng.toFixed(6)}`).join(" ");
+  const query = `[out:json][timeout:25];way["building"](poly:"${polyStr}");out tags geom;`;
+  let res: Response | null = null;
+  for (const host of ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"]) {
+    try {
+      res = await fetch(host, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "WillysFieldSales/1.0 (willyswindows.ca)" },
+        body: "data=" + encodeURIComponent(query),
+      });
+      if (res.ok) break;
+    } catch {
+      res = null;
+    }
+  }
+  if (!res?.ok) throw new Error("Couldn't reach the map building data. Try Recount later.");
+  const json = (await res.json()) as { elements: { tags?: Record<string, string>; geometry?: { lat: number; lon: number }[] }[] };
+  let houses = 0;
+  for (const el of json.elements ?? []) {
+    const t = (el.tags?.building ?? "yes").toLowerCase();
+    if (SKIP.has(t)) continue;
+    const area = ringArea(el.geometry ?? []);
+    if (t === "house" || t === "detached" || t === "bungalow" || t === "residential" || t === "static_caravan") houses += area > 25 ? 1 : 0;
+    else if (t === "semidetached_house" || t === "duplex") houses += 2;
+    else if (t === "terrace" || t === "townhouse") houses += Math.max(2, Math.round(area / 110));
+    else if (t === "apartments") houses += 1;
+    else if (t === "yes") houses += area >= 55 && area <= 600 ? 1 : 0;
+  }
+  return houses;
+}
+
+/** (Re)counts houses for one route, or every route missing a count (admins only). */
+export const countRouteHousesFn = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => {
+    const v = input as { accessToken?: unknown; routeId?: unknown };
+    if (typeof v?.accessToken !== "string") throw new Error("Bad request");
+    return { accessToken: v.accessToken, routeId: typeof v.routeId === "string" ? v.routeId : null };
+  })
+  .handler(async ({ data }): Promise<{ ok: boolean; counts?: Record<string, number>; error?: string }> => {
+    try {
+      const { user } = await requireUser(data.accessToken);
+      const { isAdmin } = await import("./jobber.server");
+      if (!(await isAdmin(user.id))) return { ok: false, error: "Admins only." };
+    } catch {
+      return { ok: false, error: "Signed out" };
+    }
+    const db = adminDb();
+    const q = db.from("routes").select("id, polygon");
+    const { data: rows } = data.routeId ? await q.eq("id", data.routeId) : await q.is("door_estimate", null).limit(10);
+    const counts: Record<string, number> = {};
+    try {
+      for (const r of rows ?? []) {
+        const n = await estimateHouses(r.polygon as unknown as LatLng[]);
+        counts[r.id] = n;
+        await db.from("routes").update({ door_estimate: n, door_estimate_at: new Date().toISOString() }).eq("id", r.id);
+      }
+    } catch (e) {
+      return { ok: false, counts, error: e instanceof Error ? e.message : String(e) };
+    }
+    return { ok: true, counts };
+  });

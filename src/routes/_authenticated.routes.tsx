@@ -3,9 +3,10 @@ import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { personName, useRoutes } from "@/hooks/use-routes";
-import { routeStatsFn } from "@/lib/routes.functions";
+import { countRouteHousesFn, routeStatsFn } from "@/lib/routes.functions";
 import {
   defaultWeek,
+  housesLabel,
   isCurrent,
   isUpcoming,
   niceDate,
@@ -50,8 +51,22 @@ function RoutesPage() {
       if (!token) return;
       const res = await routeStatsFn({ data: { accessToken: token } }).catch(() => null);
       if (res?.ok) setStats(res.stats ?? {});
+      // Count houses for any route that doesn't have a count yet (new or redrawn).
+      if (routes.some((r) => r.door_estimate == null)) {
+        const c = await countRouteHousesFn({ data: { accessToken: token } }).catch(() => null);
+        if (c && !c.ok && c.error) toast.error(c.error);
+      }
     })();
-  }, [routes.length]);
+  }, [routes.length, routes.map((r) => r.door_estimate ?? "x").join()]);
+
+  const recount = async (r: RouteRow) => {
+    const token = (await supabase.auth.getSession()).data.session?.access_token;
+    if (!token) return;
+    toast.message("Counting houses…");
+    const res = await countRouteHousesFn({ data: { accessToken: token, routeId: r.id } }).catch(() => null);
+    if (res?.ok) toast.success(`${housesLabel(res.counts?.[r.id])} in this route`);
+    else toast.error(res?.error ?? "Couldn't count houses.");
+  };
 
   const cityName = (id: string) => cities.find((c) => c.id === id)?.name;
   const today = todayLocal();
@@ -176,6 +191,7 @@ function RoutesPage() {
                       onMap={() => navigate({ to: "/", search: { route: r.id } as never })}
                       onMove={(d) => move(r, d)}
                       onRename={() => rename(r)}
+                      onRecount={() => recount(r)}
                       onRedraw={() => navigate({ to: "/", search: { drawRoute: c.id, redraw: r.id } as never })}
                       onDelete={() => remove(r)}
                     />
@@ -227,6 +243,7 @@ function RouteItem(props: {
   onMap: () => void;
   onMove: (dir: -1 | 1) => void;
   onRename: () => void;
+  onRecount: () => void;
   onRedraw: () => void;
   onDelete: () => void;
 }) {
@@ -241,15 +258,15 @@ function RouteItem(props: {
       <div className="flex-1 min-w-0">
         <div className="font-medium text-sm truncate">{props.label}</div>
         <div className="text-xs text-muted-foreground">
-          {s
-            ? `${s.doors.toLocaleString()} doors knocked · ${s.lastKnocked ? `last ${formatDistanceToNow(new Date(s.lastKnocked), { addSuffix: true })}` : "never worked"}`
-            : "Counting doors…"}
+          <span className="font-medium text-foreground">{housesLabel(r.door_estimate) ?? "Counting houses…"}</span>
+          {s &&
+            ` · ${s.doors.toLocaleString()} knocked${r.door_estimate != null ? ` · ≈ ${Math.max(0, r.door_estimate - s.doors).toLocaleString()} left` : ""} · ${s.lastKnocked ? `last ${formatDistanceToNow(new Date(s.lastKnocked), { addSuffix: true })}` : "never worked"}`}
         </div>
         <div className="flex flex-wrap gap-1 mt-1">
           {current.map((a) => (
             <span key={a.id} className="text-[11px] rounded-full bg-emerald-100 text-emerald-800 px-2 py-0.5">
               {props.personName(a.user_id)} · now until {niceDate(a.ends_on)}
-              {s ? ` · ${s.doorsThisAssignment} doors so far` : ""}
+              {s ? ` · ${s.doorsThisAssignment} knocked so far${r.door_estimate != null ? `, ≈ ${Math.max(0, r.door_estimate - s.doorsThisAssignment)} left` : ""}` : ""}
             </span>
           ))}
           {upcoming.map((a) => (
@@ -277,6 +294,7 @@ function RouteItem(props: {
             <DropdownMenuItem disabled={props.last} onClick={() => props.onMove(1)}>Move down</DropdownMenuItem>
             <DropdownMenuItem onClick={props.onRename}>Nickname…</DropdownMenuItem>
             <DropdownMenuItem onClick={props.onRedraw}>Redraw on map</DropdownMenuItem>
+            <DropdownMenuItem onClick={props.onRecount}>Recount houses</DropdownMenuItem>
             <DropdownMenuItem className="text-destructive" onClick={props.onDelete}>Delete route</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -329,7 +347,10 @@ function AssignSheet(props: {
       <SheetContent side="bottom" className="rounded-t-3xl max-h-[85vh] overflow-y-auto">
         <SheetHeader className="text-left mb-3">
           <SheetTitle>Assign {props.label}</SheetTitle>
-          <SheetDescription>The rep sees this route on their map for these days. Two reps can share a route.</SheetDescription>
+          <SheetDescription>
+            {props.route?.door_estimate != null ? `${housesLabel(props.route.door_estimate)} to knock. ` : ""}
+            The rep sees this route and its door count on their map for these days. Two reps can share a route.
+          </SheetDescription>
         </SheetHeader>
         <div className="space-y-2">
           <Select value={who} onValueChange={setWho}>

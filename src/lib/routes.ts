@@ -15,6 +15,8 @@ export interface RouteRow {
   polygon: LatLng[];
   color: string;
   notes: string | null;
+  /** Estimated houses in the route (from OpenStreetMap buildings). */
+  door_estimate: number | null;
 }
 export interface RouteAssignment {
   id: string;
@@ -81,5 +83,8 @@ export function polygonView(poly: LatLng[]): { center: LatLng; zoom: number } {
   const zoom = Math.max(12, Math.min(18, Math.floor(Math.log2(360 / span)) - 1));
   return { center: [(b.north + b.south) / 2, (b.east + b.west) / 2], zoom };
 }
+
+/** "≈ 412 houses" (or nothing while it's being counted). */
+export const housesLabel = (n: number | null | undefined, word = "houses") => (n == null ? null : `≈ ${n.toLocaleString()} ${word}`);
 
 export const ROUTE_COLORS = ["#2563eb", "#16a34a", "#9333ea", "#ea580c", "#0891b2", "#db2777", "#65a30d", "#ca8a04"];

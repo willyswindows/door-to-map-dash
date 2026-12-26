@@ -16,7 +16,8 @@ import { useRoutes } from "@/hooks/use-routes";
 import { RoutesLayer } from "@/components/RoutesLayer";
 import { RouteSaveSheet } from "@/components/RouteSaveSheet";
 import { ComebacksSheet, useComebacks } from "@/components/ComebacksSheet";
-import { isCurrent, polygonView, routeLabel } from "@/lib/routes";
+import { housesLabel, isCurrent, polygonView, routeLabel, type RouteStats } from "@/lib/routes";
+import { routeStatsFn } from "@/lib/routes.functions";
 import { Tour, type TourStep } from "@/components/Tour";
 import { ClockButton } from "@/components/ClockButton";
 import { useTour } from "@/hooks/use-tour";
@@ -153,6 +154,26 @@ export function MapView() {
     if (viewId && routes.length) focusRoute(viewId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search?.drawRoute, search?.redraw, search?.route, routes.length, isAdmin]);
+
+  // Doors knocked on the rep's route(s) during this assignment, for "≈ N left" in the banner.
+  const [myRouteStats, setMyRouteStats] = useState<Record<string, RouteStats>>({});
+  const myRouteKey = myRoutesToday.map((r) => r.id).join();
+  useEffect(() => {
+    if (!myRouteKey) return;
+    let alive = true;
+    const refresh = async () => {
+      const token = (await supabase.auth.getSession()).data.session?.access_token;
+      if (!token) return;
+      const res = await routeStatsFn({ data: { accessToken: token } }).catch(() => null);
+      if (alive && res?.ok) setMyRouteStats(res.stats ?? {});
+    };
+    void refresh();
+    const id = setInterval(refresh, 5 * 60_000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
+  }, [myRouteKey, pins.length]);
 
   // ---- Comebacks (today's "come back later" doors) ----
   const comebacks = useComebacks(user?.id);
@@ -800,7 +821,7 @@ export function MapView() {
                 if (routeDraw.redrawId) {
                   const { error } = await supabase
                     .from("routes")
-                    .update({ polygon: drawPoints as unknown as never, updated_at: new Date().toISOString() })
+                    .update({ polygon: drawPoints as unknown as never, door_estimate: null, updated_at: new Date().toISOString() })
                     .eq("id", routeDraw.redrawId);
                   if (error) toast.error(error.message);
                   else toast.success("Route redrawn");
@@ -835,6 +856,12 @@ export function MapView() {
               style={{ background: r.color }}
             >
               📍 Your route today: {routeLabel(cityName(r.city_id), r)}
+              {r.door_estimate != null && (
+                <span className="opacity-90 font-normal">
+                  · {housesLabel(r.door_estimate, "doors")}
+                  {myRouteStats[r.id] ? ` · ${myRouteStats[r.id].doorsThisAssignment} knocked · ≈ ${Math.max(0, r.door_estimate - myRouteStats[r.id].doorsThisAssignment)} left` : ""}
+                </span>
+              )}
             </button>
           ))}
         </div>

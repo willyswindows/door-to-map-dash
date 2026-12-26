@@ -269,9 +269,9 @@ export type Database = {
         Relationships: []
       }
       routes: {
-        Row: { id: string; city_id: string; number: number; nickname: string | null; polygon: Json; color: string; notes: string | null; created_by: string | null; created_at: string; updated_at: string }
-        Insert: { id?: string; city_id: string; number: number; nickname?: string | null; polygon: Json; color?: string; notes?: string | null; created_by?: string | null; created_at?: string; updated_at?: string }
-        Update: { id?: string; city_id?: string; number?: number; nickname?: string | null; polygon?: Json; color?: string; notes?: string | null; created_by?: string | null; created_at?: string; updated_at?: string }
+        Row: { id: string; city_id: string; number: number; nickname: string | null; polygon: Json; color: string; notes: string | null; door_estimate: number | null; door_estimate_at: string | null; created_by: string | null; created_at: string; updated_at: string }
+        Insert: { id?: string; city_id: string; number: number; nickname?: string | null; polygon: Json; color?: string; notes?: string | null; door_estimate?: number | null; door_estimate_at?: string | null; created_by?: string | null; created_at?: string; updated_at?: string }
+        Update: { id?: string; city_id?: string; number?: number; nickname?: string | null; polygon?: Json; color?: string; notes?: string | null; door_estimate?: number | null; door_estimate_at?: string | null; created_by?: string | null; created_at?: string; updated_at?: string }
         Relationships: []
       }
       route_assignments: {
