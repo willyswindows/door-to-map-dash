@@ -241,8 +241,8 @@ function KpisPage() {
     for (const p of scoped) {
       // Non-flyer pins represent doors knocked
       if (p.pin_type !== "flyer") doors++;
-      // Conversations = someone answered (quote, not_interested, sale)
-      if (p.pin_type === "quote" || p.pin_type === "not_interested" || p.pin_type === "sale") convos++;
+      // Conversations = someone answered (quote, not interested, sale, or asked us to come back)
+      if (p.pin_type === "quote" || p.pin_type === "not_interested" || p.pin_type === "sale" || p.pin_type === "comeback") convos++;
       if (p.pin_type === "quote" || p.pin_type === "sale") quotes++;
       if (p.pin_type === "sale") booked++;
     }
@@ -262,7 +262,7 @@ function KpisPage() {
     let booked = 0;
     for (const p of scoped) {
       if (p.pin_type !== "flyer") doors++;
-      if (p.pin_type === "quote" || p.pin_type === "not_interested" || p.pin_type === "sale") convos++;
+      if (p.pin_type === "quote" || p.pin_type === "not_interested" || p.pin_type === "sale" || p.pin_type === "comeback") convos++;
       if (p.pin_type === "quote" || p.pin_type === "sale") quotes++;
       if (p.pin_type === "sale") booked++;
     }

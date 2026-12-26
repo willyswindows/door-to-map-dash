@@ -11,10 +11,16 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ShiftTargetsSheet } from "@/components/OpenSlots";
 import { canMarkPins } from "@/lib/shift-guard";
+import { useNavigate, useRouterState } from "@tanstack/react-router";
+import { useRoutes } from "@/hooks/use-routes";
+import { RoutesLayer } from "@/components/RoutesLayer";
+import { RouteSaveSheet } from "@/components/RouteSaveSheet";
+import { ComebacksSheet, useComebacks } from "@/components/ComebacksSheet";
+import { isCurrent, polygonView, routeLabel } from "@/lib/routes";
 import { Tour, type TourStep } from "@/components/Tour";
 import { ClockButton } from "@/components/ClockButton";
 import { useTour } from "@/hooks/use-tour";
-import { Filter, LogOut, X, Loader2, Pencil, Check, Undo2 } from "lucide-react";
+import { Filter, LogOut, X, Loader2, Pencil, Check, Undo2, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
@@ -64,7 +70,7 @@ export function MapView() {
   const [rangeDays, setRangeDays] = useState<number>(() => {
     try {
       const v = Number(localStorage.getItem("pinRangeDays"));
-      return [90, 180, 365, 0].includes(v) && localStorage.getItem("pinRangeDays") !== null ? v : 90;
+      return [-1, 90, 180, 365, 0].includes(v) && localStorage.getItem("pinRangeDays") !== null ? v : 90;
     } catch {
       return 90;
     }
@@ -97,6 +103,60 @@ export function MapView() {
   const [selectedZone, setSelectedZone] = useState<ZoneWithAssignees | null>(null);
 
   const activeTodayZones = useMemo(() => zones.filter(isZoneActiveToday), [zones]);
+
+  // ---- Routes ----
+  const { cities, routes, assignments } = useRoutes();
+  const navigate = useNavigate();
+  const search = useRouterState({ select: (st) => st.location.search as Record<string, unknown> });
+  const cityName = useMemo(() => {
+    const m = new Map(cities.map((c) => [c.id, c.name]));
+    return (id: string) => m.get(id);
+  }, [cities]);
+  // Drawing a route (from the Routes page): which city, and which route if redrawing.
+  const [routeDraw, setRouteDraw] = useState<{ cityId: string; redrawId?: string } | null>(null);
+  const [routePolygon, setRoutePolygon] = useState<LatLng[] | null>(null);
+  const [viewRouteId, setViewRouteId] = useState<string | null>(null);
+  const myRoutesToday = useMemo(
+    () =>
+      assignments
+        .filter((a) => a.user_id === user?.id && isCurrent(a))
+        .map((a) => routes.find((r) => r.id === a.route_id))
+        .filter(Boolean) as typeof routes,
+    [assignments, routes, user?.id],
+  );
+  const highlightRoutes = useMemo(
+    () => new Set([...myRoutesToday.map((r) => r.id), ...(viewRouteId ? [viewRouteId] : [])]),
+    [myRoutesToday, viewRouteId],
+  );
+  const focusRoute = (id: string) => {
+    const r = routes.find((x) => x.id === id);
+    if (!r) return;
+    const v = polygonView(r.polygon);
+    setMapCenter(v.center);
+    setMapZoom(v.zoom);
+    setViewRouteId(id);
+  };
+  useEffect(() => {
+    const drawCity = typeof search?.drawRoute === "string" ? search.drawRoute : null;
+    const redraw = typeof search?.redraw === "string" ? search.redraw : undefined;
+    const viewId = typeof search?.route === "string" ? search.route : null;
+    if (drawCity && isAdmin && !routeDraw) {
+      setRouteDraw({ cityId: drawCity, redrawId: redraw });
+      setDrawing(true);
+      setDrawPoints([]);
+      setArmedType(null);
+      if (redraw) focusRoute(redraw);
+      toast.message(`Draw ${cityName(drawCity) ?? "the route"}: tap the map to add corners`, {
+        description: "Follow the streets you want in this route, then tap Finish.",
+      });
+    }
+    if (viewId && routes.length) focusRoute(viewId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search?.drawRoute, search?.redraw, search?.route, routes.length, isAdmin]);
+
+  // ---- Comebacks (today's "come back later" doors) ----
+  const comebacks = useComebacks(user?.id);
+  const [comebacksOpen, setComebacksOpen] = useState(false);
 
   // Allow other parts of the app (e.g. Profile) to replay the tutorial.
   useEffect(() => {
@@ -236,7 +296,12 @@ export function MapView() {
     let active = true;
     (async () => {
       try {
-        const cutoff = rangeDays > 0 ? new Date(Date.now() - rangeDays * 86_400_000).toISOString() : null;
+        const cutoff =
+          rangeDays === -1
+            ? startOfTodayIso()
+            : rangeDays > 0
+              ? new Date(Date.now() - rangeDays * 86_400_000).toISOString()
+              : null;
         const rows = await fetchAllPaged<any>(() => {
           let q = supabase
             .from("pins")
@@ -410,7 +475,7 @@ export function MapView() {
                   </div>
                   <div>
                     <p className="text-xs font-medium text-muted-foreground px-1 mb-1.5">Show pins from</p>
-                    <div className="grid grid-cols-4 gap-1">
+                    <div className="grid grid-cols-5 gap-1">
                       {RANGES.map((r) => (
                         <button
                           key={r.days}
@@ -501,6 +566,44 @@ export function MapView() {
           </div>
 
           <ShiftTargetsSheet />
+          {comebacks.length > 0 && !drawing && (
+            <button
+              type="button"
+              onClick={() => setComebacksOpen(true)}
+              className="fixed left-3 bottom-[168px] z-[400] flex items-center gap-1.5 rounded-full px-3 h-10 shadow-lg text-sm font-semibold text-white"
+              style={{ background: "var(--pin-comeback)" }}
+            >
+              <RotateCcw className="h-4 w-4" /> Comebacks ({comebacks.length})
+            </button>
+          )}
+          <ComebacksSheet
+            open={comebacksOpen}
+            onClose={() => setComebacksOpen(false)}
+            pins={comebacks}
+            here={userPos ?? null}
+            onPick={(p) => {
+              setComebacksOpen(false);
+              setMapCenter([p.latitude, p.longitude]);
+              setMapZoom(19);
+              const pin = visiblePins.find((x) => x.id === p.id);
+              if (pin) setSelected(pin);
+            }}
+          />
+          <RouteSaveSheet
+            polygon={routePolygon}
+            city={cities.find((c) => c.id === routeDraw?.cityId) ?? null}
+            routes={routes}
+            onDone={() => {
+              setRoutePolygon(null);
+              setRouteDraw(null);
+              setDrawPoints([]);
+              void navigate({ to: "/routes" as never });
+            }}
+            onCancel={() => {
+              setRoutePolygon(null);
+              setDrawing(true);
+            }}
+          />
           {/* Clock in/out — top-right, prominent */}
           <div className="absolute top-3 right-3 z-[1000]" data-tour="clock-button">
             <ClockButton />
@@ -551,6 +654,7 @@ export function MapView() {
                   }
                 }}
               />
+              <RoutesLayer routes={routes} cityName={cityName} highlight={highlightRoutes} />
               <ZoneDrawer active={drawing} points={drawPoints} color={drawColor} />
             </PinsMap>
           ) : (
@@ -678,6 +782,10 @@ export function MapView() {
             onClick={() => {
               setDrawing(false);
               setDrawPoints([]);
+              if (routeDraw) {
+                setRouteDraw(null);
+                void navigate({ to: "/routes" as never });
+              }
             }}
           >
             Cancel
@@ -686,7 +794,24 @@ export function MapView() {
             size="sm"
             className="h-8 gap-1"
             disabled={drawPoints.length < 3}
-            onClick={() => {
+            onClick={async () => {
+              if (routeDraw) {
+                setDrawing(false);
+                if (routeDraw.redrawId) {
+                  const { error } = await supabase
+                    .from("routes")
+                    .update({ polygon: drawPoints as unknown as never, updated_at: new Date().toISOString() })
+                    .eq("id", routeDraw.redrawId);
+                  if (error) toast.error(error.message);
+                  else toast.success("Route redrawn");
+                  setRouteDraw(null);
+                  setDrawPoints([]);
+                  void navigate({ to: "/routes" as never });
+                } else {
+                  setRoutePolygon(drawPoints);
+                }
+                return;
+              }
               setPendingPolygon(drawPoints);
               setDrawing(false);
               setZoneFormOpen(true);
@@ -699,7 +824,22 @@ export function MapView() {
       )}
 
       {/* Today's zone banner — non-admins only, when assigned to an active zone */}
-      {!isAdmin && !drawing && activeTodayZones.length > 0 && (
+      {!drawing && myRoutesToday.length > 0 && (
+        <div className="fixed top-[60px] left-1/2 -translate-x-1/2 z-[400] max-w-[calc(100vw-1.5rem)] flex flex-wrap gap-1 justify-center">
+          {myRoutesToday.map((r) => (
+            <button
+              key={r.id}
+              type="button"
+              onClick={() => focusRoute(r.id)}
+              className="flex items-center gap-2 px-3 py-1.5 rounded-full shadow-lg text-xs font-semibold text-white animate-zone-pulse"
+              style={{ background: r.color }}
+            >
+              📍 Your route today: {routeLabel(cityName(r.city_id), r)}
+            </button>
+          ))}
+        </div>
+      )}
+      {!isAdmin && !drawing && myRoutesToday.length === 0 && activeTodayZones.length > 0 && (
         <div className="fixed top-[60px] left-1/2 -translate-x-1/2 z-[400] max-w-[calc(100vw-1.5rem)]">
           <button
             type="button"
@@ -747,8 +887,18 @@ export function MapView() {
 }
 
 const RANGES = [
+  { days: -1, label: "Today", short: "Today" },
   { days: 90, label: "3 mo", short: "3 mo" },
   { days: 180, label: "6 mo", short: "6 mo" },
   { days: 365, label: "1 yr", short: "1 yr" },
   { days: 0, label: "All", short: "All time" },
 ];
+
+/** Midnight today in Pacific time, as an ISO instant (for the "Today" pin filter). */
+function startOfTodayIso() {
+  const tz = "America/Vancouver";
+  const d = new Date().toLocaleDateString("en-CA", { timeZone: tz });
+  const probe = new Date(`${d}T12:00:00Z`);
+  const offsetH = 12 - Number(probe.toLocaleTimeString("en-GB", { timeZone: tz, hour: "2-digit", hourCycle: "h23" }).slice(0, 2));
+  return new Date(Date.parse(`${d}T00:00:00Z`) + offsetH * 3_600_000).toISOString();
+}

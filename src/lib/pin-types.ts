@@ -1,6 +1,7 @@
 export type PinType =
   | "flyer"
   | "not_home"
+  | "comeback"
   | "quote"
   | "not_interested"
   | "sale";
@@ -17,6 +18,7 @@ export interface PinTypeConfig {
 export const PIN_TYPES: PinTypeConfig[] = [
   { value: "flyer", label: "Flyer Delivered", emoji: "📄", color: "#f4c430", bgClass: "bg-pin-flyer", fgClass: "text-pin-flyer-foreground" },
   { value: "not_home", label: "Not Home", emoji: "🏚️", color: "#94a3b8", bgClass: "bg-pin-not-home", fgClass: "text-pin-not-home-foreground" },
+  { value: "comeback", label: "Come Back", emoji: "↩️", color: "#f59e0b", bgClass: "bg-pin-comeback", fgClass: "text-pin-comeback-foreground" },
   { value: "quote", label: "Quote Given", emoji: "💬", color: "#3b82f6", bgClass: "bg-pin-quote", fgClass: "text-pin-quote-foreground" },
   { value: "not_interested", label: "Not Interested", emoji: "✕", color: "#ef4444", bgClass: "bg-pin-not-interested", fgClass: "text-pin-not-interested-foreground" },
   { value: "sale", label: "Sale / Closed", emoji: "⭐", color: "#eab308", bgClass: "bg-pin-sale", fgClass: "text-pin-sale-foreground" },

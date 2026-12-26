@@ -262,6 +262,24 @@ export type Database = {
         Update: { id?: string; topic?: string; url?: string; created_at?: string }
         Relationships: []
       }
+      route_cities: {
+        Row: { id: string; name: string; sort: number; created_at: string }
+        Insert: { id?: string; name: string; sort?: number; created_at?: string }
+        Update: { id?: string; name?: string; sort?: number; created_at?: string }
+        Relationships: []
+      }
+      routes: {
+        Row: { id: string; city_id: string; number: number; nickname: string | null; polygon: Json; color: string; notes: string | null; created_by: string | null; created_at: string; updated_at: string }
+        Insert: { id?: string; city_id: string; number: number; nickname?: string | null; polygon: Json; color?: string; notes?: string | null; created_by?: string | null; created_at?: string; updated_at?: string }
+        Update: { id?: string; city_id?: string; number?: number; nickname?: string | null; polygon?: Json; color?: string; notes?: string | null; created_by?: string | null; created_at?: string; updated_at?: string }
+        Relationships: []
+      }
+      route_assignments: {
+        Row: { id: string; route_id: string; user_id: string; starts_on: string; ends_on: string; created_by: string | null; created_at: string }
+        Insert: { id?: string; route_id: string; user_id: string; starts_on: string; ends_on: string; created_by?: string | null; created_at?: string }
+        Update: { id?: string; route_id?: string; user_id?: string; starts_on?: string; ends_on?: string; created_by?: string | null; created_at?: string }
+        Relationships: []
+      }
       crews: {
         Row: {
           id: string
@@ -621,6 +639,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      reorder_routes: { Args: { _city: string; _ids: string[] }; Returns: undefined }
       google_status: {
         Args: never
         Returns: {
@@ -647,7 +666,7 @@ export type Database = {
     }
     Enums: {
       app_role: "admin" | "rep" | "setter" | "closer" | "flyer"
-      pin_type: "flyer" | "not_home" | "quote" | "not_interested" | "sale"
+      pin_type: "flyer" | "not_home" | "comeback" | "quote" | "not_interested" | "sale"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -776,7 +795,7 @@ export const Constants = {
   public: {
     Enums: {
       app_role: ["admin", "rep", "setter", "closer", "flyer"],
-      pin_type: ["flyer", "not_home", "quote", "not_interested", "sale"],
+      pin_type: ["flyer", "not_home", "comeback", "quote", "not_interested", "sale"],
     },
   },
 } as const

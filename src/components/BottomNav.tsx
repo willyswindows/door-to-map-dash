@@ -4,7 +4,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
 
 type Tab = {
-  to: "/" | "/schedule" | "/activity" | "/kpis" | "/profile" | "/team" | "/zones";
+  to: "/" | "/schedule" | "/activity" | "/kpis" | "/profile" | "/team" | "/zones" | "/routes";
   label: string;
   icon: typeof Map;
   exact?: boolean;
@@ -25,7 +25,7 @@ export function BottomNav() {
   const tabs: Tab[] = isAdmin
     ? [
         ...baseTabs,
-        { to: "/zones", label: "Zones", icon: MapPin },
+        { to: "/routes", label: "Routes", icon: MapPin },
         { to: "/team", label: "Team", icon: Users },
       ]
     : baseTabs;
