@@ -65,7 +65,7 @@ async function autoRoof(lat: number, lng: number): Promise<AutoRoof> {
   return {
     sqft: Math.round(m2 * SQFT_PER_M2),
     date: taken.toLocaleDateString("en-US", { month: "short", year: "numeric" }),
-    old: Date.now() - taken.getTime() > 3 * 365 * 86_400_000,
+    old: Date.now() - taken.getTime() > 5 * 365 * 86_400_000,
     quality: String(j.imageryQuality ?? "").toLowerCase(),
     box: {
       sw: { lat: j.boundingBox.sw.latitude, lng: j.boundingBox.sw.longitude },
