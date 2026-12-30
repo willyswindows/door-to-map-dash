@@ -21,6 +21,7 @@ const COLORS = ["#facc15", "#22d3ee", "#f472b6", "#a3e635", "#fb923c"];
 // While the measuring map is up (and briefly after it closes), sheets underneath must not treat taps or
 // focus on it as "outside" and close themselves.
 let guardUntil = 0;
+const MAX_GUTTER_RUNS = 3;
 export const measureGuardActive = () => Date.now() < guardUntil;
 
 export function MeasureSheet(props: {
@@ -128,7 +129,9 @@ function Measurer({ mode, center, title, onClose, onUse }: Parameters<typeof Mea
   }, [shapes, geometry, mode]);
 
   const current = shapes[shapes.length - 1];
-  const canAddShape = mode === "area" ? current.length >= 3 : current.length >= 2;
+  // Gutters: at most 3 runs. A run can turn corners, so one run can go around several edges.
+  const atRunLimit = mode === "length" && shapes.length >= MAX_GUTTER_RUNS;
+  const canAddShape = mode === "area" ? current.length >= 3 : current.length >= 2 && !atRunLimit;
   const unit = mode === "area" ? "sq ft" : "ft";
 
   return (
@@ -158,7 +161,7 @@ function Measurer({ mode, center, title, onClose, onUse }: Parameters<typeof Mea
           <div className="font-semibold text-sm">{title}</div>
           {mode === "area"
             ? "Tap each corner of the roof, seen from above. Drag a corner to adjust. Add another shape for a garage or addition."
-            : "Tap along a gutter run, corner to corner. Start a new run for each separate edge with gutters."}
+            : `Tap along the gutters, corner to corner. One run can turn corners, so keep going around the house. Up to ${MAX_GUTTER_RUNS} runs.`}
         </div>
       </div>
 
@@ -230,7 +233,7 @@ function Measurer({ mode, center, title, onClose, onUse }: Parameters<typeof Mea
           </div>
           <div className="flex gap-2 mt-3">
             <Button variant="outline" className="flex-1 h-11" disabled={!canAddShape} onClick={() => setShapes((s) => [...s, []])}>
-              <Plus className="h-4 w-4 mr-1" /> {mode === "area" ? "Add shape" : "New run"}
+              <Plus className="h-4 w-4 mr-1" /> {mode === "area" ? "Add shape" : atRunLimit ? `${MAX_GUTTER_RUNS} runs max` : `New run (${shapes.length}/${MAX_GUTTER_RUNS})`}
             </Button>
             <Button className="flex-1 h-11" disabled={total <= 0} onClick={() => onUse(total)}>
               <Check className="h-4 w-4 mr-1" /> Use {total.toLocaleString()} {unit}
