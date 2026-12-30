@@ -292,6 +292,18 @@ export type Database = {
         Update: { user_id?: string; one_time_spot?: number | null; one_time_office?: number | null; plan_spot?: number | null; plan_office?: number | null; lead_rate?: number | null; updated_at?: string }
         Relationships: []
       }
+      app_secrets: {
+        Row: { name: string; value: string }
+        Insert: { name: string; value: string }
+        Update: { name?: string; value?: string }
+        Relationships: []
+      }
+      invoice_reminders: {
+        Row: { user_id: string; period_start: string; kind: string; sent_at: string }
+        Insert: { user_id: string; period_start: string; kind: string; sent_at?: string }
+        Update: { user_id?: string; period_start?: string; kind?: string; sent_at?: string }
+        Relationships: []
+      }
       time_off: {
         Row: { id: string; jobber_user_id: string | null; person_name: string; start_date: string; end_date: string; note: string | null; created_by: string | null; created_at: string }
         Insert: { id?: string; jobber_user_id?: string | null; person_name: string; start_date: string; end_date: string; note?: string | null; created_by?: string | null; created_at?: string }

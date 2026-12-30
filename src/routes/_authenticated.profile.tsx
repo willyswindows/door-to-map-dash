@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { SchedulingAdmin } from "@/components/SchedulingAdmin";
+import { InvoiceDetailsForm, useInvoiceProfile } from "@/components/InvoiceDetailsForm";
 import { startGoogleConnectFn, startJobberConnectFn } from "@/lib/jobber.functions";
 import { useAuth, ROLE_LABELS } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -8,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { LogOut, User as UserIcon, Plug, Briefcase, Sheet, Sparkles, Clock, Mail } from "lucide-react";
+import { LogOut, User as UserIcon, Plug, Briefcase, Sheet, Sparkles, Clock, Mail, FileText } from "lucide-react";
 import { Timesheet } from "@/components/Timesheet";
 import { toast } from "sonner";
 
@@ -59,6 +60,7 @@ function ProfilePage() {
   const navigate = useNavigate();
   const [fullName, setFullName] = useState(profile?.full_name ?? "");
   const [saving, setSaving] = useState(false);
+  const invoice = useInvoiceProfile();
   const [jobber, setJobber] = useState<{ connected: boolean; account_name: string | null } | null>(null);
   const [connecting, setConnecting] = useState<null | "jobber" | "gmail">(null);
   const [gmail, setGmail] = useState<{ connected: boolean; email: string | null } | null>(null);
@@ -154,6 +156,18 @@ function ProfilePage() {
           {saving ? "Saving..." : "Save changes"}
         </Button>
       </div>
+
+      {/* Invoice details (reps are subcontractors) */}
+      <section className="mt-6">
+        <div className="flex items-center gap-2 mb-3 px-1">
+          <FileText className="h-4 w-4 text-muted-foreground" />
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Invoice details</h2>
+        </div>
+        <div className="bg-card border border-border rounded-2xl p-5">
+          <p className="text-xs text-muted-foreground mb-3">Printed on your commission invoices. Only you and the office can see this.</p>
+          <InvoiceDetailsForm profile={invoice.profile} onSaved={invoice.reload} submitLabel="Save invoice details" />
+        </div>
+      </section>
 
       {/* My timesheet */}
       {user && (

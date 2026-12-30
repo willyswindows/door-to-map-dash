@@ -37,6 +37,7 @@ import {
   type RepRates,
   ratesFor,
 } from "@/lib/commission";
+import { InvoiceDetailsForm } from "@/components/InvoiceDetailsForm";
 import { ADJUSTMENT_COLUMNS, LEAD_COMMISSION_COLUMNS, QUOTE_COMMISSION_COLUMNS, invoicePdfFn, notifyRepFn, sendInvoiceFn } from "@/lib/commission.functions";
 
 type Invoice = {
@@ -638,60 +639,21 @@ function LineList({
 
 // ------------------------------------------------------------------ Dialogs
 function InvoiceProfileDialog({ open, onClose, profile, reload }: { open: boolean; onClose: () => void; profile: InvoiceProfile | null; reload: () => Promise<void> }) {
-  const { user } = useAuth();
-  const [legal, setLegal] = useState("");
-  const [address, setAddress] = useState("");
-  const [gst, setGst] = useState("");
-  const [saving, setSaving] = useState(false);
-  useEffect(() => {
-    if (!open) return;
-    setLegal(profile?.legal_name ?? "");
-    setAddress(profile?.address ?? "");
-    setGst(profile?.gst_number ?? "");
-  }, [open, profile]);
-  const save = async () => {
-    if (!user) return;
-    if (!legal.trim()) return toast.error("Add your legal name (or business name).");
-    if (!address.trim()) return toast.error("Add your mailing address.");
-    setSaving(true);
-    const { error } = await supabase
-      .from("rep_invoice_profiles")
-      .upsert({ user_id: user.id, legal_name: legal.trim(), address: address.trim(), gst_number: gst.trim() || null, updated_at: new Date().toISOString() });
-    setSaving(false);
-    if (error) return toast.error(error.message);
-    await reload();
-    onClose();
-  };
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Invoice details</DialogTitle>
-          <DialogDescription>As a subcontractor, this is who the invoice is from. Only you and the office can see it.</DialogDescription>
+          <DialogDescription>Who your invoices are from. You can also change this in your Profile.</DialogDescription>
         </DialogHeader>
-        <div className="space-y-3">
-          <div className="space-y-1">
-            <Label>Legal name or business name</Label>
-            <Input value={legal} onChange={(e) => setLegal(e.target.value)} />
-          </div>
-          <div className="space-y-1">
-            <Label>Mailing address</Label>
-            <Textarea value={address} onChange={(e) => setAddress(e.target.value)} rows={2} placeholder="123 Main St, Abbotsford, BC V2S 1A1" />
-          </div>
-          <div className="space-y-1">
-            <Label>GST number (only if you're registered)</Label>
-            <Input value={gst} onChange={(e) => setGst(e.target.value)} placeholder="123456789 RT0001" />
-            <p className="text-[11px] text-muted-foreground">With a GST number, 5% GST is added to your invoice.</p>
-          </div>
-        </div>
-        <DialogFooter className="gap-2">
-          <Button variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button onClick={() => void save()} disabled={saving}>
-            Save
-          </Button>
-        </DialogFooter>
+        <InvoiceDetailsForm
+          profile={profile}
+          onCancel={onClose}
+          onSaved={async () => {
+            await reload();
+            onClose();
+          }}
+        />
       </DialogContent>
     </Dialog>
   );

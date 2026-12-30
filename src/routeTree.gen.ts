@@ -21,6 +21,7 @@ import { Route as AuthenticatedScheduleRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedTeamRouteImport } from './routes/_authenticated.team'
 import { Route as AuthenticatedZonesRouteImport } from './routes/_authenticated.zones'
 import { Route as AuthenticatedTimesheetUserIdRouteImport } from './routes/_authenticated.timesheet.$userId'
+import { Route as ApiCronInvoiceRemindersRouteImport } from './routes/api.cron.invoice-reminders'
 import { Route as ApiGoogleCallbackRouteImport } from './routes/api.google.callback'
 import { Route as ApiJobberCallbackRouteImport } from './routes/api.jobber.callback'
 import { Route as ApiJobberProbeRouteImport } from './routes/api.jobber.probe'
@@ -86,6 +87,11 @@ const AuthenticatedTimesheetUserIdRoute =
     path: '/timesheet/$userId',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
+const ApiCronInvoiceRemindersRoute = ApiCronInvoiceRemindersRouteImport.update({
+  id: '/api/cron/invoice-reminders',
+  path: '/api/cron/invoice-reminders',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiGoogleCallbackRoute = ApiGoogleCallbackRouteImport.update({
   id: '/api/google/callback',
   path: '/api/google/callback',
@@ -119,6 +125,7 @@ export interface FileRoutesByFullPath {
   '/team': typeof AuthenticatedTeamRoute
   '/zones': typeof AuthenticatedZonesRoute
   '/timesheet/$userId': typeof AuthenticatedTimesheetUserIdRoute
+  '/api/cron/invoice-reminders': typeof ApiCronInvoiceRemindersRoute
   '/api/google/callback': typeof ApiGoogleCallbackRoute
   '/api/jobber/callback': typeof ApiJobberCallbackRoute
   '/api/jobber/probe': typeof ApiJobberProbeRoute
@@ -136,6 +143,7 @@ export interface FileRoutesByTo {
   '/zones': typeof AuthenticatedZonesRoute
   '/': typeof AuthenticatedIndexRoute
   '/timesheet/$userId': typeof AuthenticatedTimesheetUserIdRoute
+  '/api/cron/invoice-reminders': typeof ApiCronInvoiceRemindersRoute
   '/api/google/callback': typeof ApiGoogleCallbackRoute
   '/api/jobber/callback': typeof ApiJobberCallbackRoute
   '/api/jobber/probe': typeof ApiJobberProbeRoute
@@ -155,6 +163,7 @@ export interface FileRoutesById {
   '/_authenticated/zones': typeof AuthenticatedZonesRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/_authenticated/timesheet/$userId': typeof AuthenticatedTimesheetUserIdRoute
+  '/api/cron/invoice-reminders': typeof ApiCronInvoiceRemindersRoute
   '/api/google/callback': typeof ApiGoogleCallbackRoute
   '/api/jobber/callback': typeof ApiJobberCallbackRoute
   '/api/jobber/probe': typeof ApiJobberProbeRoute
@@ -174,6 +183,7 @@ export interface FileRouteTypes {
     | '/team'
     | '/zones'
     | '/timesheet/$userId'
+    | '/api/cron/invoice-reminders'
     | '/api/google/callback'
     | '/api/jobber/callback'
     | '/api/jobber/probe'
@@ -191,6 +201,7 @@ export interface FileRouteTypes {
     | '/zones'
     | '/'
     | '/timesheet/$userId'
+    | '/api/cron/invoice-reminders'
     | '/api/google/callback'
     | '/api/jobber/callback'
     | '/api/jobber/probe'
@@ -209,6 +220,7 @@ export interface FileRouteTypes {
     | '/_authenticated/zones'
     | '/_authenticated/'
     | '/_authenticated/timesheet/$userId'
+    | '/api/cron/invoice-reminders'
     | '/api/google/callback'
     | '/api/jobber/callback'
     | '/api/jobber/probe'
@@ -219,6 +231,7 @@ export interface RootRouteChildren {
   AuthenticatedRoute: typeof AuthenticatedRouteWithChildren
   AuthRoute: typeof AuthRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
+  ApiCronInvoiceRemindersRoute: typeof ApiCronInvoiceRemindersRoute
   ApiGoogleCallbackRoute: typeof ApiGoogleCallbackRoute
   ApiJobberCallbackRoute: typeof ApiJobberCallbackRoute
   ApiJobberProbeRoute: typeof ApiJobberProbeRoute
@@ -311,6 +324,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedTimesheetUserIdRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/api/cron/invoice-reminders': {
+      id: '/api/cron/invoice-reminders'
+      path: '/api/cron/invoice-reminders'
+      fullPath: '/api/cron/invoice-reminders'
+      preLoaderRoute: typeof ApiCronInvoiceRemindersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/google/callback': {
       id: '/api/google/callback'
       path: '/api/google/callback'
@@ -374,6 +394,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRoute: AuthenticatedRouteWithChildren,
   AuthRoute: AuthRoute,
   ResetPasswordRoute: ResetPasswordRoute,
+  ApiCronInvoiceRemindersRoute: ApiCronInvoiceRemindersRoute,
   ApiGoogleCallbackRoute: ApiGoogleCallbackRoute,
   ApiJobberCallbackRoute: ApiJobberCallbackRoute,
   ApiJobberProbeRoute: ApiJobberProbeRoute,
