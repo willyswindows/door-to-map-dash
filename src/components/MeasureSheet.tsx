@@ -18,6 +18,11 @@ const SQFT_PER_M2 = 10.7639;
 const FT_PER_M = 3.28084;
 const COLORS = ["#facc15", "#22d3ee", "#f472b6", "#a3e635", "#fb923c"];
 
+// While the measuring map is up (and briefly after it closes), sheets underneath must not treat taps or
+// focus on it as "outside" and close themselves.
+let guardUntil = 0;
+export const measureGuardActive = () => Date.now() < guardUntil;
+
 export function MeasureSheet(props: {
   open: boolean;
   mode: MeasureMode;
@@ -30,6 +35,10 @@ export function MeasureSheet(props: {
   useEffect(() => {
     if (props.open && !key) void loadGoogleMapsKey().then(setKey).catch(() => setKey(""));
   }, [props.open, key]);
+  useEffect(() => {
+    if (props.open) guardUntil = Number.POSITIVE_INFINITY;
+    else if (guardUntil === Number.POSITIVE_INFINITY) guardUntil = Date.now() + 800;
+  }, [props.open]);
   if (!props.open || typeof document === "undefined") return null;
   // Rendered on top of the quote sheet; pointer-events re-enabled because the sheet blocks the rest of the page.
   return createPortal(

@@ -25,7 +25,7 @@ import { checkEmailDomainFn } from "@/lib/email.functions";
 import { canMarkPins } from "@/lib/shift-guard";
 import { toast } from "sonner";
 import { Minus, Plus, Ruler, Search, X } from "lucide-react";
-import { MeasureSheet, type MeasureMode } from "@/components/MeasureSheet";
+import { MeasureSheet, measureGuardActive, type MeasureMode } from "@/components/MeasureSheet";
 
 const money = (n: number) =>
   n.toLocaleString("en-CA", { style: "currency", currency: "CAD", minimumFractionDigits: 2 });
@@ -352,14 +352,14 @@ export function QuoteSheet({ pin, onClose, onSaved }: QuoteSheetProps) {
       onClose={() => setMeasuring(null)}
       onUse={applyMeasure}
     />
-    <Sheet open={open} onOpenChange={(v) => !v && onClose()}>
+    <Sheet open={open} onOpenChange={(v) => !v && !(measuring || measureGuardActive()) && onClose()}>
       <SheetContent
         side="bottom"
         className="rounded-t-3xl h-[94vh] overflow-y-auto p-0 z-[1100]"
-        // While the measuring map is open on top, taps there must not close the quote.
-        onPointerDownOutside={(e) => measuring && e.preventDefault()}
-        onInteractOutside={(e) => measuring && e.preventDefault()}
-        onFocusOutside={(e) => measuring && e.preventDefault()}
+        // While the measuring map is open on top (and just after), taps or focus there must not close the quote.
+        onPointerDownOutside={(e) => (measuring || measureGuardActive()) && e.preventDefault()}
+        onInteractOutside={(e) => (measuring || measureGuardActive()) && e.preventDefault()}
+        onFocusOutside={(e) => (measuring || measureGuardActive()) && e.preventDefault()}
       >
         <div className="px-5 pt-5 pb-3 border-b border-border sticky top-0 bg-card z-10">
           <div className="mx-auto h-1.5 w-12 rounded-full bg-muted mb-3" />

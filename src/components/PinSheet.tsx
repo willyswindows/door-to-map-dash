@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { CalendarClock, FileText, Lightbulb, Send, Trash2 } from "lucide-react";
 import { LeadSheet } from "@/components/LeadSheet";
+import { measureGuardActive } from "@/components/MeasureSheet";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -235,10 +236,14 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
   const cfg = getPinConfig(pinType);
 
   return (
-    <Sheet open={open} onOpenChange={(v) => !v && onClose()}>
+    <Sheet open={open} onOpenChange={(v) => !v && !quoting && !loggingLead && !measureGuardActive() && onClose()}>
       <SheetContent
         side="bottom"
         className="rounded-t-3xl max-h-[80vh] overflow-y-auto p-0 z-[1000]"
+        // The quote/lead sheet and the measuring map sit on top of this one. Focus moving onto them
+        // (e.g. tapping "Use" on the measure map) counts as "outside" here and used to close everything.
+        onInteractOutside={(e) => (quoting || loggingLead || measureGuardActive()) && e.preventDefault()}
+        onFocusOutside={(e) => (quoting || loggingLead || measureGuardActive()) && e.preventDefault()}
       >
         <div className="px-5 pt-5 pb-3 border-b border-border sticky top-0 bg-card z-10">
           <div className="mx-auto h-1.5 w-12 rounded-full bg-muted mb-3" />
