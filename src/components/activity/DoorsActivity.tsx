@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAllPaged } from "@/lib/fetch-all-pins";
 import { useAuth } from "@/contexts/AuthContext";
@@ -25,6 +26,7 @@ interface PinEventRecord {
 
 export function DoorsActivity() {
   const { user, isAdmin } = useAuth();
+  const navigate = useNavigate();
   const [events, setEvents] = useState<PinEventRecord[]>([]);
   const [profiles, setProfiles] = useState<ProfileLite[]>([]);
   const [loading, setLoading] = useState(true);
@@ -308,7 +310,9 @@ export function DoorsActivity() {
             return (
               <li
                 key={pin.id}
-                className="bg-card border border-border rounded-xl p-3.5 flex gap-3"
+                className="bg-card border border-border rounded-xl p-3.5 flex gap-3 cursor-pointer hover:bg-muted/50 active:bg-muted"
+                role="button"
+                onClick={() => void navigate({ to: "/", search: { pin: pin.pin_id } as never })}
               >
                 <div
                   className="h-10 w-10 rounded-full flex items-center justify-center shrink-0 text-base"

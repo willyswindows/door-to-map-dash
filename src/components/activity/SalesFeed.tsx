@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -20,6 +21,7 @@ type Event = {
   city: string | null;
   amount: number | null;
   plan: string | null;
+  pin_id: string | null;
 };
 
 const KIND: Record<string, { verb: string; icon: LucideIcon; color: string; group: "sent" | "closed" | "leads" | "other" }> = {
@@ -40,6 +42,8 @@ type Filter = "all" | "sent" | "closed" | "leads";
 
 export function SalesFeed() {
   const { user, isAdmin } = useAuth();
+  const navigate = useNavigate();
+  const openPin = (pinId: string) => void navigate({ to: "/", search: { pin: pinId } as never });
   const [events, setEvents] = useState<Event[]>([]);
   const [names, setNames] = useState<Map<string, string>>(new Map());
   const [loading, setLoading] = useState(true);
@@ -218,7 +222,12 @@ export function SalesFeed() {
                   const who = e.user_id === user?.id ? "You" : (names.get(e.user_id ?? "") ?? "A rep");
                   const possessive = k.verb.startsWith("'s");
                   return (
-                    <li key={e.id} className="flex gap-3 p-3">
+                    <li
+                      key={e.id}
+                      className={cn("flex gap-3 p-3", e.pin_id && "cursor-pointer hover:bg-muted/50 active:bg-muted")}
+                      onClick={e.pin_id ? () => openPin(e.pin_id!) : undefined}
+                      role={e.pin_id ? "button" : undefined}
+                    >
                       <div className={cn("h-9 w-9 rounded-full flex items-center justify-center shrink-0", k.color)}>
                         <Icon className="h-4 w-4" />
                       </div>

@@ -155,6 +155,27 @@ export function MapView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search?.drawRoute, search?.redraw, search?.route, routes.length, isAdmin]);
 
+  // ?pin=<id> (from the Activity log): jump to that pin and open it, even if it's older than the map's date range.
+  const openedPinRef = useRef<string | null>(null);
+  useEffect(() => {
+    const pinId = typeof search?.pin === "string" ? search.pin : null;
+    if (!pinId || openedPinRef.current === pinId) return;
+    openedPinRef.current = pinId;
+    void (async () => {
+      const { data } = await supabase.from("pins").select("*").eq("id", pinId).maybeSingle();
+      if (!data) {
+        toast.error("That pin was deleted.");
+        return;
+      }
+      const pin = { ...(data as PinRecord), profiles: null } as PinWithProfile;
+      hasCenteredRef.current = true; // don't let the GPS fix pull the map away
+      setPins((prev) => (prev.some((p) => p.id === pin.id) ? prev : [pin, ...prev]));
+      setMapCenter([pin.latitude, pin.longitude]);
+      setMapZoom(19);
+      setSelected(pin);
+    })();
+  }, [search?.pin]);
+
   // Doors knocked on the rep's route(s) during this assignment, for "≈ N left" in the banner.
   const [myRouteStats, setMyRouteStats] = useState<Record<string, RouteStats>>({});
   const myRouteKey = myRoutesToday.map((r) => r.id).join();

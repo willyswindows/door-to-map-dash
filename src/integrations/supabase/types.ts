@@ -281,9 +281,9 @@ export type Database = {
         Relationships: []
       }
       activity_events: {
-        Row: { id: string; occurred_at: string; kind: string; user_id: string | null; quote_id: string | null; lead_id: string | null; customer: string | null; city: string | null; amount: number | null; plan: string | null }
-        Insert: { id?: string; occurred_at?: string; kind: string; user_id?: string | null; quote_id?: string | null; lead_id?: string | null; customer?: string | null; city?: string | null; amount?: number | null; plan?: string | null }
-        Update: { id?: string; occurred_at?: string; kind?: string; user_id?: string | null; quote_id?: string | null; lead_id?: string | null; customer?: string | null; city?: string | null; amount?: number | null; plan?: string | null }
+        Row: { id: string; occurred_at: string; kind: string; user_id: string | null; quote_id: string | null; lead_id: string | null; customer: string | null; city: string | null; amount: number | null; plan: string | null; pin_id: string | null }
+        Insert: { pin_id?: string | null; id?: string; occurred_at?: string; kind: string; user_id?: string | null; quote_id?: string | null; lead_id?: string | null; customer?: string | null; city?: string | null; amount?: number | null; plan?: string | null }
+        Update: { pin_id?: string | null; id?: string; occurred_at?: string; kind?: string; user_id?: string | null; quote_id?: string | null; lead_id?: string | null; customer?: string | null; city?: string | null; amount?: number | null; plan?: string | null }
         Relationships: []
       }
       rep_commission_rates: {
