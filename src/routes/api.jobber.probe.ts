@@ -27,6 +27,34 @@ export const Route = createFileRoute("/api/jobber/probe")({
               return Response.json({ error: e instanceof Error ? e.message : String(e) });
             }
           }
+          // TEST: email a sample commission invoice for the signed-in admin's current pay period (not recorded).
+          if (new URL(request.url).searchParams.get("testinvoice")) {
+            const { repLines, BILL_TO } = await import("@/lib/commission.functions");
+            const { periodOf, statement, todayLocal, invoiceTotals, money, periodLabel, INVOICE_TO } = await import("@/lib/commission");
+            const { buildInvoicePdf, toBase64 } = await import("@/lib/invoice-pdf");
+            const { sendGmail } = await import("@/lib/google.server");
+            const period = periodOf(todayLocal());
+            const { lines, invoicedKeys } = await repLines(user.id);
+            const st = statement(lines, period, invoicedKeys);
+            const totals = invoiceTotals(st.subtotal, null);
+            const { data: who } = await adminDb().from("profiles").select("full_name, email").eq("id", user.id).maybeSingle();
+            const name = who?.full_name || "Test Rep";
+            const number = `TEST-${period.end.replace(/-/g, "")}`;
+            const pdf = await buildInvoicePdf({
+              number, date: todayLocal(), period,
+              rep: { legalName: name, address: "35769 Marshall Rd, Abbotsford, BC", email: who?.email ?? "", gstNumber: null },
+              billTo: BILL_TO, paying: st.paying, chargebacks: st.chargebacks, ...totals,
+            });
+            await sendGmail({
+              to: INVOICE_TO,
+              fromName: `${name} via Field Sales`,
+              subject: `TEST commission invoice ${number} — ${name} — ${periodLabel(period)}`,
+              text: `TEST invoice ${number} from ${name} for ${periodLabel(period)}.\n${st.paying.length} sales. Total due: ${money(totals.total)}\n\nPDF attached. This is a test, not a real invoice.`,
+              html: `<p><b>TEST</b> invoice <b>${number}</b> from <b>${name}</b> for ${periodLabel(period)}.</p><p>${st.paying.length} sales. Total due: <b>${money(totals.total)}</b></p><p>PDF attached. This is a test, not a real invoice.</p>`,
+              attachments: [{ filename: `Invoice ${number}.pdf`, mimeType: "application/pdf", base64: toBase64(pdf) }],
+            });
+            return Response.json({ sent: true, number, total: totals.total, sales: st.paying.length });
+          }
           const housesId = new URL(request.url).searchParams.get("houses");
           if (housesId) {
             const t0 = Date.now();

@@ -24,9 +24,9 @@ export const QUOTE_COMMISSION_COLUMNS =
 export const LEAD_COMMISSION_COLUMNS = "id, user_id, first_name, last_name, address, description, status, job_value, booked_at";
 export const ADJUSTMENT_COLUMNS = "id, user_id, amount, reason, quote_id, occurred_at";
 
-const BILL_TO = ["Willy's Window Washing", "35769 Marshall Rd", "Abbotsford, BC", INVOICE_TO];
+export const BILL_TO = ["Willy's Window Washing", "35769 Marshall Rd", "Abbotsford, BC", INVOICE_TO];
 
-async function repLines(userId: string) {
+export async function repLines(userId: string) {
   const db = adminDb();
   const [q, l, a, s, inv] = await Promise.all([
     db.from("quotes").select(QUOTE_COMMISSION_COLUMNS).eq("user_id", userId).not("approved_at", "is", null),
