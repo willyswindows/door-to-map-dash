@@ -61,7 +61,7 @@ export function SlotPicker({
 
   return (
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-w-sm">
+      <DialogContent className="max-w-sm z-[1200]">
         <DialogHeader>
           <DialogTitle>Next open times</DialogTitle>
           <DialogDescription>Tap the one the customer wants. It's booked in Jobber when they approve.</DialogDescription>

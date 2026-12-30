@@ -61,7 +61,7 @@ export function LeadSheet({
 
   return (
     <Sheet open={!!pin} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent side="bottom" className="max-h-[92dvh] overflow-y-auto rounded-t-2xl">
+      <SheetContent side="bottom" className="max-h-[92dvh] overflow-y-auto rounded-t-2xl z-[1100]">
         <SheetHeader className="text-left">
           <SheetTitle>Log a lead</SheetTitle>
           <SheetDescription>
