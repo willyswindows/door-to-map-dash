@@ -54,6 +54,8 @@ export type CommissionQuote = {
   commission_type: string | null;
   commission_override: number | null;
   commission_note: string | null;
+  cancelled_at?: string | null;
+  cancel_reason?: string | null;
 };
 
 export type CommissionLead = {
@@ -134,13 +136,13 @@ export function quoteLine(q: CommissionQuote, s: CommissionSettings): Commission
     userId: q.user_id,
     date: q.approved_at,
     customer: name(q.first_name, q.last_name),
-    detail: [detail, where, q.commission_note].filter(Boolean).join(" · "),
+    detail: [detail, where, q.commission_note, q.cancelled_at ? (q.cancel_reason ?? "Cancelled") : null].filter(Boolean).join(" · "),
     type,
     rate: q.commission_override != null ? null : rate,
     base,
     amount,
     quoteId: q.id,
-    cancelled: !!q.lost_at && q.lost_at > q.approved_at,
+    cancelled: !!q.cancelled_at || (!!q.lost_at && q.lost_at > q.approved_at),
     overridden: q.commission_type != null || q.commission_override != null,
   };
 }
@@ -177,15 +179,26 @@ export function adjustmentLine(a: CommissionAdjustment): CommissionLine {
   };
 }
 
+export type RepRates = Partial<Record<keyof CommissionSettings, number | null>>;
+
+/** Company rates with this rep's own rates on top (blank = company default). */
+export function ratesFor(s: CommissionSettings, own?: RepRates | null): CommissionSettings {
+  const out = { ...s };
+  if (own) for (const k of Object.keys(out) as (keyof CommissionSettings)[]) if (own[k] != null) out[k] = Number(own[k]);
+  return out;
+}
+
 export function allLines(
   quotes: CommissionQuote[],
   leads: CommissionLead[],
   adjustments: CommissionAdjustment[],
   s: CommissionSettings,
+  repRates?: Map<string, RepRates>,
 ): CommissionLine[] {
+  const r = (userId: string) => ratesFor(s, repRates?.get(userId));
   return [
-    ...quotes.map((q) => quoteLine(q, s)),
-    ...leads.map((l) => leadLine(l, s)),
+    ...quotes.map((q) => quoteLine(q, r(q.user_id))),
+    ...leads.map((l) => leadLine(l, r(l.user_id))),
     ...adjustments.map(adjustmentLine),
   ]
     .filter((x): x is CommissionLine => !!x)

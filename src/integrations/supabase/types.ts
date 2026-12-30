@@ -286,6 +286,12 @@ export type Database = {
         Update: { id?: string; occurred_at?: string; kind?: string; user_id?: string | null; quote_id?: string | null; lead_id?: string | null; customer?: string | null; city?: string | null; amount?: number | null; plan?: string | null }
         Relationships: []
       }
+      rep_commission_rates: {
+        Row: { user_id: string; one_time_spot: number | null; one_time_office: number | null; plan_spot: number | null; plan_office: number | null; lead_rate: number | null; updated_at: string }
+        Insert: { user_id: string; one_time_spot?: number | null; one_time_office?: number | null; plan_spot?: number | null; plan_office?: number | null; lead_rate?: number | null; updated_at?: string }
+        Update: { user_id?: string; one_time_spot?: number | null; one_time_office?: number | null; plan_spot?: number | null; plan_office?: number | null; lead_rate?: number | null; updated_at?: string }
+        Relationships: []
+      }
       time_off: {
         Row: { id: string; jobber_user_id: string | null; person_name: string; start_date: string; end_date: string; note: string | null; created_by: string | null; created_at: string }
         Insert: { id?: string; jobber_user_id?: string | null; person_name: string; start_date: string; end_date: string; note?: string | null; created_by?: string | null; created_at?: string }
@@ -399,6 +405,8 @@ export type Database = {
       }
       quotes: {
         Row: {
+          cancelled_at: string | null
+          cancel_reason: string | null
           sent_at: string | null
           approved_at: string | null
           viewed_at: string | null
@@ -450,6 +458,8 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          cancelled_at?: string | null
+          cancel_reason?: string | null
           sent_at?: string | null
           approved_at?: string | null
           viewed_at?: string | null
@@ -500,6 +510,8 @@ export type Database = {
           user_id: string
         }
         Update: {
+          cancelled_at?: string | null
+          cancel_reason?: string | null
           sent_at?: string | null
           approved_at?: string | null
           viewed_at?: string | null

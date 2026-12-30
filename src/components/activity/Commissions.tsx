@@ -34,8 +34,10 @@ import {
   type CommissionQuote,
   type CommissionSettings,
   type PayPeriod,
+  type RepRates,
+  ratesFor,
 } from "@/lib/commission";
-import { ADJUSTMENT_COLUMNS, LEAD_COMMISSION_COLUMNS, QUOTE_COMMISSION_COLUMNS, invoicePdfFn, sendInvoiceFn } from "@/lib/commission.functions";
+import { ADJUSTMENT_COLUMNS, LEAD_COMMISSION_COLUMNS, QUOTE_COMMISSION_COLUMNS, invoicePdfFn, notifyRepFn, sendInvoiceFn } from "@/lib/commission.functions";
 
 type Invoice = {
   id: string;
@@ -69,6 +71,7 @@ function useCommissionData() {
     names: Map<string, string>;
     emails: Map<string, string>;
     profile: InvoiceProfile | null;
+    repRates: Map<string, RepRates>;
   }>({
     loading: true,
     settings: DEFAULT_SETTINGS,
@@ -79,12 +82,13 @@ function useCommissionData() {
     names: new Map(),
     emails: new Map(),
     profile: null,
+    repRates: new Map(),
   });
   const { user } = useAuth();
 
   const reload = useCallback(async () => {
     if (!user) return;
-    const [s, q, l, a, inv, prof, mine] = await Promise.all([
+    const [s, q, l, a, inv, prof, mine, rr] = await Promise.all([
       supabase.from("commission_settings").select("*").eq("id", 1).maybeSingle(),
       supabase.from("quotes").select(QUOTE_COMMISSION_COLUMNS).not("approved_at", "is", null),
       supabase.from("leads").select(`${LEAD_COMMISSION_COLUMNS}, phone, email, created_at, jobber_job_number, office_note`).order("created_at", { ascending: false }),
@@ -92,6 +96,7 @@ function useCommissionData() {
       supabase.from("commission_invoices").select("*").order("period_start", { ascending: false }),
       supabase.from("profiles").select("id, full_name, email"),
       supabase.from("rep_invoice_profiles").select("legal_name, address, gst_number").eq("user_id", user.id).maybeSingle(),
+      supabase.from("rep_commission_rates").select("*"),
     ]);
     setState({
       loading: false,
@@ -103,6 +108,7 @@ function useCommissionData() {
       names: new Map((prof.data ?? []).map((p) => [p.id, p.full_name || p.email.split("@")[0]])),
       emails: new Map((prof.data ?? []).map((p) => [p.id, p.email])),
       profile: (mine.data as InvoiceProfile | null) ?? null,
+      repRates: new Map((rr.data ?? []).map((r) => [r.user_id, r as RepRates])),
     });
   }, [user]);
 
@@ -111,8 +117,8 @@ function useCommissionData() {
   }, [reload]);
 
   const lines = useMemo(
-    () => allLines(state.quotes, state.leads, state.adjustments, state.settings),
-    [state.quotes, state.leads, state.adjustments, state.settings],
+    () => allLines(state.quotes, state.leads, state.adjustments, state.settings, state.repRates),
+    [state.quotes, state.leads, state.adjustments, state.settings, state.repRates],
   );
   return { ...state, lines, reload };
 }
@@ -401,6 +407,7 @@ function RepPay({
       </div>
 
       <GstCard info={gstInfo} hasGst={hasGst} self={self} pending={sent ? 0 : st.subtotal} />
+      <RepRatesCard userId={userId} name={data.names.get(userId) ?? "this rep"} data={data} editable={isAdmin} />
 
       <LineList
         title="Paying"
@@ -768,15 +775,21 @@ function AdjustmentDialog({ userId, line, onClose, reload }: { userId: string; l
     if (!Number.isFinite(n) || n === 0) return toast.error("Enter an amount.");
     if (!reason.trim()) return toast.error("Add a reason.");
     setSaving(true);
-    const { error } = await supabase.from("commission_adjustments").insert({
-      user_id: userId,
-      amount: kind === "chargeback" ? -n : n,
-      reason: reason.trim(),
-      quote_id: line?.quoteId ?? null,
-      created_by: user?.id ?? null,
-    });
+    const { data: row, error } = await supabase
+      .from("commission_adjustments")
+      .insert({
+        user_id: userId,
+        amount: kind === "chargeback" ? -n : n,
+        reason: reason.trim(),
+        quote_id: line?.quoteId ?? null,
+        created_by: user?.id ?? null,
+      })
+      .select("id")
+      .single();
     setSaving(false);
     if (error) return toast.error(error.message);
+    const sent = await notifyRepFn({ data: { accessToken: await token(), kind: "adjustment", id: row.id } }).catch(() => null);
+    toast.success(sent?.ok ? "Saved. The rep was emailed." : "Saved (couldn't email the rep).");
     await reload();
     onClose();
   };
@@ -839,6 +852,7 @@ function LeadsQueue({ leads, names, settings, reload }: { leads: Lead[]; names: 
       .update({ status: "booked", job_value: v, jobber_job_number: jobNo.trim() || null, booked_at: new Date().toISOString() })
       .eq("id", booking.id);
     if (error) return toast.error(error.message);
+    void notifyRepFn({ data: { accessToken: await token(), kind: "lead", id: booking.id } }).catch(() => null);
     setBooking(null);
     await reload();
   };
@@ -1005,6 +1019,74 @@ function GstCard({ info, hasGst, self, pending }: { info: ReturnType<typeof gstS
         </>
       )}
       {hasGst && <p className="text-[11px] text-emerald-800 mt-1">GST registered: 5% GST is added to invoices.</p>}
+    </div>
+  );
+}
+
+function RepRatesCard({ userId, name, data, editable }: { userId: string; name: string; data: Data; editable: boolean }) {
+  const own = data.repRates.get(userId) ?? null;
+  const eff = ratesFor(data.settings, own);
+  const [open, setOpen] = useState(false);
+  const [vals, setVals] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!open) return;
+    const v: Record<string, string> = {};
+    for (const k of ["one_time_spot", "one_time_office", "plan_spot", "plan_office", "lead_rate"] as const) v[k] = own?.[k] != null ? String(own[k]) : "";
+    setVals(v);
+  }, [open, own]);
+  const save = async () => {
+    const row: Record<string, number | null> = {};
+    for (const [k, v] of Object.entries(vals)) {
+      if (!v.trim()) row[k] = null;
+      else if (!Number.isFinite(Number(v))) return toast.error("Rates must be numbers.");
+      else row[k] = Number(v);
+    }
+    const { error } = await supabase.from("rep_commission_rates").upsert({ user_id: userId, ...row, updated_at: new Date().toISOString() });
+    if (error) return toast.error(error.message);
+    toast.success(`Rates saved for ${name}`);
+    await data.reload();
+    setOpen(false);
+  };
+  const custom = own && Object.entries(own).some(([k, v]) => k !== "user_id" && k !== "updated_at" && v != null);
+  const label: [keyof CommissionSettings, string][] = [
+    ["one_time_spot", "One-time, on the spot"],
+    ["one_time_office", "One-time, booked by office"],
+    ["plan_spot", "Plan, on the spot"],
+    ["plan_office", "Plan, booked by office"],
+    ["lead_rate", "Lead"],
+  ];
+  return (
+    <div className="rounded-xl border border-border bg-card p-3">
+      <button className="w-full flex items-center justify-between text-left" onClick={() => editable && setOpen((o) => !o)}>
+        <div>
+          <p className="text-sm font-semibold">{editable ? `${name}'s commission rates` : "Your commission rates"}</p>
+          <p className="text-xs text-muted-foreground">
+            One-time {eff.one_time_spot}% spot / {eff.one_time_office}% office · Plans {eff.plan_spot}% / {eff.plan_office}% of first year · Leads {eff.lead_rate}%
+          </p>
+        </div>
+        {editable && <span className="text-xs text-primary shrink-0 ml-2">{custom ? "Custom" : "Company default"} · Edit</span>}
+      </button>
+      {open && (
+        <div className="pt-3 space-y-3">
+          <div className="grid grid-cols-2 gap-2">
+            {label.map(([k, l]) => (
+              <div key={k} className="space-y-1">
+                <Label className="text-xs">{l}</Label>
+                <Input
+                  value={vals[k] ?? ""}
+                  onChange={(e) => setVals((v) => ({ ...v, [k]: e.target.value }))}
+                  inputMode="decimal"
+                  placeholder={`${data.settings[k]} (default)`}
+                />
+              </div>
+            ))}
+          </div>
+          <p className="text-[11px] text-muted-foreground">Leave a box blank to use the company rate. Changes apply to sales not yet invoiced.</p>
+          <Button className="w-full" onClick={() => void save()}>
+            Save rates for {name}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

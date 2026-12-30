@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { adminDb, requireUser } from "@/lib/jobber.server";
+import { adminDb, isAdmin, requireUser } from "@/lib/jobber.server";
 import { sendGmail } from "@/lib/google.server";
 import {
   allLines,
@@ -20,7 +20,7 @@ import {
 import { buildInvoicePdf, toBase64, type InvoiceData } from "@/lib/invoice-pdf";
 
 export const QUOTE_COMMISSION_COLUMNS =
-  "id, user_id, first_name, last_name, address, plan, status, plan_status, created_at, approved_at, lost_at, jobber_quote_id, jobber_plan_quote_id, first_visit_subtotal, recurring_visit_subtotal, annual_subtotal, jobber_subtotal, jobber_plan_subtotal, commission_type, commission_override, commission_note";
+  "id, user_id, first_name, last_name, address, plan, status, plan_status, created_at, approved_at, lost_at, jobber_quote_id, jobber_plan_quote_id, first_visit_subtotal, recurring_visit_subtotal, annual_subtotal, jobber_subtotal, jobber_plan_subtotal, commission_type, commission_override, commission_note, cancelled_at, cancel_reason";
 export const LEAD_COMMISSION_COLUMNS = "id, user_id, first_name, last_name, address, description, status, job_value, booked_at";
 export const ADJUSTMENT_COLUMNS = "id, user_id, amount, reason, quote_id, occurred_at";
 
@@ -28,15 +28,17 @@ export const BILL_TO = ["Willy's Window Washing", "35769 Marshall Rd", "Abbotsfo
 
 export async function repLines(userId: string) {
   const db = adminDb();
-  const [q, l, a, s, inv] = await Promise.all([
+  const [q, l, a, s, inv, rr] = await Promise.all([
     db.from("quotes").select(QUOTE_COMMISSION_COLUMNS).eq("user_id", userId).not("approved_at", "is", null),
     db.from("leads").select(LEAD_COMMISSION_COLUMNS).eq("user_id", userId).eq("status", "booked"),
     db.from("commission_adjustments").select(ADJUSTMENT_COLUMNS).eq("user_id", userId),
     db.from("commission_settings").select("*").eq("id", 1).maybeSingle(),
     db.from("commission_invoices").select("period_start, period_end, subtotal, lines").eq("user_id", userId),
+    db.from("rep_commission_rates").select("*").eq("user_id", userId).maybeSingle(),
   ]);
   const settings = (s.data as CommissionSettings | null) ?? DEFAULT_SETTINGS;
-  const lines = allLines((q.data ?? []) as never, (l.data ?? []) as never, (a.data ?? []) as never, settings);
+  const rates = new Map(rr.data ? [[userId, rr.data as never]] : []);
+  const lines = allLines((q.data ?? []) as never, (l.data ?? []) as never, (a.data ?? []) as never, settings, rates);
   const invoicedKeys = new Set<string>();
   for (const i of inv.data ?? []) for (const line of (i.lines as CommissionLine[]) ?? []) invoicedKeys.add(line.key);
   return { lines, invoicedKeys, invoices: inv.data ?? [] };
@@ -87,7 +89,10 @@ export const sendInvoiceFn = createServerFn({ method: "POST" })
         };
       }
       const totals = invoiceTotals(st.subtotal, prof.gst_number);
-      const number = `${initials(prof.legal_name)}-${period.end.replace(/-/g, "")}`;
+      // Running count per rep per year: JT-2027001, JT-2027002, …
+      const year = period.end.slice(0, 4);
+      const seq = invoices.filter((i) => i.period_end.startsWith(year)).length + 1;
+      const number = `${initials(prof.legal_name)}-${year}${String(seq).padStart(3, "0")}`;
       const repEmail = who?.email ?? user.email ?? "";
 
       // Record first: the unique (rep, period) row stops a double tap from sending twice.
@@ -178,6 +183,26 @@ export const invoicePdfFn = createServerFn({ method: "POST" })
         total: Number(inv.total),
       });
       return { ok: true, base64: toBase64(pdf), filename: `Invoice ${inv.invoice_number}.pdf` };
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    }
+  });
+
+/** Admin just recorded a chargeback/adjustment or booked a lead: email the rep. */
+export const notifyRepFn = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown): { accessToken: string; kind: "adjustment" | "lead"; id: string } => {
+    const v = input as { accessToken?: unknown; kind?: unknown; id?: unknown };
+    if (typeof v?.accessToken !== "string" || (v.kind !== "adjustment" && v.kind !== "lead") || typeof v.id !== "string") throw new Error("Bad request");
+    return { accessToken: v.accessToken, kind: v.kind, id: v.id };
+  })
+  .handler(async ({ data }): Promise<{ ok: boolean; error?: string }> => {
+    try {
+      const { user } = await requireUser(data.accessToken);
+      if (!(await isAdmin(user.id))) return { ok: false, error: "Admins only" };
+      const { notifyAdjustment, notifyLeadBooked } = await import("@/lib/notify.server");
+      if (data.kind === "adjustment") await notifyAdjustment(data.id);
+      else await notifyLeadBooked(data.id);
+      return { ok: true };
     } catch (e) {
       return { ok: false, error: e instanceof Error ? e.message : String(e) };
     }

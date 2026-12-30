@@ -32,6 +32,7 @@ const KIND: Record<string, { verb: string; icon: LucideIcon; color: string; grou
   quote_lost: { verb: "'s quote was archived for", icon: XCircle, color: "bg-red-100 text-red-700", group: "other" },
   lead_logged: { verb: "logged a lead:", icon: Lightbulb, color: "bg-amber-100 text-amber-700", group: "leads" },
   lead_booked: { verb: "'s lead booked:", icon: CheckCircle2, color: "bg-emerald-100 text-emerald-700", group: "leads" },
+  job_cancelled: { verb: "'s job was deleted for", icon: XCircle, color: "bg-red-100 text-red-700", group: "other" },
 };
 
 const PLAN_LABEL: Record<string, string> = { bi_annual: "Bi-Annual", quarterly: "Quarterly" };
@@ -70,14 +71,17 @@ export function SalesFeed() {
     };
   }, []);
 
+  const TEAM_KINDS = new Set(["quote_sent", "quote_approved", "job_booked", "lead_booked"]);
   const scoped = useMemo(
     () =>
       events.filter((e) => {
+        // Reps see the whole team's quotes sent and jobs booked; everything else only for their own quotes.
+        if (!isAdmin && e.user_id !== user?.id && !TEAM_KINDS.has(e.kind)) return false;
         if (rep === "mine") return e.user_id === user?.id;
         if (rep !== "all") return e.user_id === rep;
         return true;
       }),
-    [events, rep, user?.id],
+    [events, rep, user?.id, isAdmin],
   );
 
   const shown = useMemo(

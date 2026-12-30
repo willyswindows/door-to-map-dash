@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { applyVisitWebhook, markScheduleStale } from "@/lib/schedule.functions";
 import { bookApprovedQuote } from "@/lib/booking.server";
 import { adminDb } from "@/lib/jobber.server";
-import { refreshByJobberQuoteId } from "@/lib/quote-sync.server";
+import { handleJobDestroyed, refreshByJobberQuoteId } from "@/lib/quote-sync.server";
 
 /** Jobber signs each webhook with our app's client secret (HMAC-SHA256, base64). */
 async function validSignature(body: string, signature: string | null) {
@@ -35,6 +35,9 @@ export const Route = createFileRoute("/api/jobber/webhook")({
             await refreshByJobberQuoteId(itemId).catch((e) => console.error("refresh failed", e));
             const result = await bookApprovedQuote(itemId);
             console.log(`QUOTE_APPROVED ${itemId}: ${result}`);
+          } else if (topic === "JOB_DESTROY") {
+            console.log(`JOB_DESTROY ${itemId}: ${await handleJobDestroyed(itemId)}`);
+            await markScheduleStale();
           } else if (topic.startsWith("JOB_")) await markScheduleStale();
         } catch (e) {
           // Record the failure on the quote where we can, so the office sees it in the app.
