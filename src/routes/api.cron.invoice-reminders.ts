@@ -34,9 +34,9 @@ export const Route = createFileRoute("/api/cron/invoice-reminders")({
         const already = new Set((sentLog ?? []).map((r) => r.user_id));
         const results: { name: string; amount: number; status: string }[] = [];
 
-        for (const p of profiles ?? []) {
-          if (p.is_active === false || !p.email || already.has(p.id)) continue;
-          const { lines, invoicedKeys, invoices } = await repLines(p.id);
+        const people = (profiles ?? []).filter((p) => p.is_active !== false && p.email && !already.has(p.id));
+        const data = await Promise.all(people.map(async (p) => ({ p, ...(await repLines(p.id)) })));
+        for (const { p, lines, invoicedKeys, invoices } of data) {
           if (invoices.some((i) => i.period_start === cur.start)) continue;
           const st = statement(lines, cur, invoicedKeys);
           if (!st.paying.length && !st.chargebacks.length) continue;
@@ -55,7 +55,7 @@ export const Route = createFileRoute("/api/cron/invoice-reminders")({
           }
           try {
             await sendGmail({
-              to: p.email,
+              to: p.email!,
               subject,
               fromName: "Willy's Field Sales",
               text: `${body}\n\nOpen your commission: ${APP_URL}`,

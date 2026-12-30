@@ -28,6 +28,7 @@ select cron.schedule(
   $$ select net.http_post(
        url := 'https://door-to-map-dash.willy-c46.workers.dev/api/cron/invoice-reminders',
        headers := jsonb_build_object('content-type', 'application/json', 'x-cron-key', (select value from public.app_secrets where name = 'cron_key')),
-       body := '{}'::jsonb
+       body := '{}'::jsonb,
+       timeout_milliseconds := 120000
      ) $$
 );
