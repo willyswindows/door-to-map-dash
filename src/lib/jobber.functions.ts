@@ -1,5 +1,6 @@
 import { slotLabel } from "./schedule";
 import { createServerFn } from "@tanstack/react-start";
+import { QUOTE_SYNC_COLUMNS, refreshQuoteRow } from "@/lib/quote-sync.server";
 import { JOBBER_AUTHORIZE_URL, JOBBER_CLIENT_ID, adminDb, isAdmin, jobberGql, requireUser } from "@/lib/jobber.server";
 import { GOOGLE_AUTHORIZE_URL, GOOGLE_SCOPES, googleClientId, sendGmail } from "@/lib/google.server";
 import { quoteEmail } from "@/lib/quote-email";
@@ -397,14 +398,6 @@ export const sendQuoteFn = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<SendQuoteResult> => performSend(data));
 
 
-const JOBBER_STATUS_MAP: Record<string, string> = {
-  awaiting_response: "sent",
-  approved: "approved",
-  converted: "converted",
-  changes_requested: "sent",
-  archived: "lost",
-};
-
 /** Pulls the latest Jobber status for the given quotes (only ones the signed-in user can see). */
 export const syncQuoteStatusesFn = createServerFn({ method: "POST" })
   .inputValidator((input: unknown): { accessToken: string; quoteIds: string[] } => {
@@ -419,33 +412,11 @@ export const syncQuoteStatusesFn = createServerFn({ method: "POST" })
     } catch {
       return { updated: 0 };
     }
-    const { data: rows } = await db.from("quotes").select("id, status, plan_status, jobber_quote_id, jobber_plan_quote_id").in("id", data.quoteIds);
+    const { data: rows } = await db.from("quotes").select(QUOTE_SYNC_COLUMNS).in("id", data.quoteIds);
     let updated = 0;
-    const statusOf = async (id: string) => {
-      const q = await jobberGql<any>(`query($id: EncodedId!) { quote(id: $id) { quoteStatus } }`, { id });
-      return JOBBER_STATUS_MAP[String(q.quote?.quoteStatus ?? "").toLowerCase()];
-    };
     for (const r of rows ?? []) {
       try {
-        const patch: { status?: string; plan_status?: string; closed_at?: string } = {};
-        if (r.jobber_quote_id) {
-          const next = await statusOf(r.jobber_quote_id);
-          if (next && next !== r.status) {
-            patch.status = next;
-            if ((next === "approved" || next === "converted") && !r.jobber_plan_quote_id) patch.closed_at = new Date().toISOString();
-          }
-        }
-        if (r.jobber_plan_quote_id) {
-          const next = await statusOf(r.jobber_plan_quote_id);
-          if (next && next !== r.plan_status) {
-            patch.plan_status = next;
-            if (next === "approved" || next === "converted") patch.closed_at = new Date().toISOString();
-          }
-        }
-        if (Object.keys(patch).length) {
-          await adminDb().from("quotes").update(patch).eq("id", r.id);
-          updated++;
-        }
+        if (await refreshQuoteRow(r as never)) updated++;
       } catch {
         // Jobber hiccup: leave status as is and try again next time.
       }

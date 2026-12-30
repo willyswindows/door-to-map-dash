@@ -250,6 +250,42 @@ export type Database = {
         }
         Relationships: []
       }
+      leads: {
+        Row: { id: string; user_id: string; pin_id: string | null; first_name: string; last_name: string | null; phone: string | null; email: string | null; address: string | null; description: string; status: string; job_value: number | null; jobber_job_number: string | null; office_note: string | null; booked_at: string | null; created_at: string; updated_at: string }
+        Insert: { id?: string; user_id: string; pin_id?: string | null; first_name: string; last_name?: string | null; phone?: string | null; email?: string | null; address?: string | null; description: string; status?: string; job_value?: number | null; jobber_job_number?: string | null; office_note?: string | null; booked_at?: string | null; created_at?: string; updated_at?: string }
+        Update: { id?: string; user_id?: string; pin_id?: string | null; first_name?: string; last_name?: string | null; phone?: string | null; email?: string | null; address?: string | null; description?: string; status?: string; job_value?: number | null; jobber_job_number?: string | null; office_note?: string | null; booked_at?: string | null; created_at?: string; updated_at?: string }
+        Relationships: []
+      }
+      commission_settings: {
+        Row: { id: number; one_time_spot: number; one_time_office: number; plan_spot: number; plan_office: number; lead_rate: number; updated_at: string }
+        Insert: { id?: number; one_time_spot?: number; one_time_office?: number; plan_spot?: number; plan_office?: number; lead_rate?: number; updated_at?: string }
+        Update: { id?: number; one_time_spot?: number; one_time_office?: number; plan_spot?: number; plan_office?: number; lead_rate?: number; updated_at?: string }
+        Relationships: []
+      }
+      commission_adjustments: {
+        Row: { id: string; user_id: string; amount: number; reason: string; quote_id: string | null; lead_id: string | null; occurred_at: string; created_by: string | null; created_at: string }
+        Insert: { id?: string; user_id: string; amount: number; reason: string; quote_id?: string | null; lead_id?: string | null; occurred_at?: string; created_by?: string | null; created_at?: string }
+        Update: { id?: string; user_id?: string; amount?: number; reason?: string; quote_id?: string | null; lead_id?: string | null; occurred_at?: string; created_by?: string | null; created_at?: string }
+        Relationships: []
+      }
+      rep_invoice_profiles: {
+        Row: { user_id: string; legal_name: string; address: string | null; gst_number: string | null; updated_at: string }
+        Insert: { user_id: string; legal_name: string; address?: string | null; gst_number?: string | null; updated_at?: string }
+        Update: { user_id?: string; legal_name?: string; address?: string | null; gst_number?: string | null; updated_at?: string }
+        Relationships: []
+      }
+      commission_invoices: {
+        Row: { id: string; user_id: string; invoice_number: string; period_start: string; period_end: string; lines: Json; subtotal: number; gst: number; total: number; sent_to: string; sent_at: string; paid_at: string | null }
+        Insert: { id?: string; user_id: string; invoice_number: string; period_start: string; period_end: string; lines: Json; subtotal: number; gst?: number; total: number; sent_to: string; sent_at?: string; paid_at?: string | null }
+        Update: { id?: string; user_id?: string; invoice_number?: string; period_start?: string; period_end?: string; lines?: Json; subtotal?: number; gst?: number; total?: number; sent_to?: string; sent_at?: string; paid_at?: string | null }
+        Relationships: []
+      }
+      activity_events: {
+        Row: { id: string; occurred_at: string; kind: string; user_id: string | null; quote_id: string | null; lead_id: string | null; customer: string | null; city: string | null; amount: number | null; plan: string | null }
+        Insert: { id?: string; occurred_at?: string; kind: string; user_id?: string | null; quote_id?: string | null; lead_id?: string | null; customer?: string | null; city?: string | null; amount?: number | null; plan?: string | null }
+        Update: { id?: string; occurred_at?: string; kind?: string; user_id?: string | null; quote_id?: string | null; lead_id?: string | null; customer?: string | null; city?: string | null; amount?: number | null; plan?: string | null }
+        Relationships: []
+      }
       time_off: {
         Row: { id: string; jobber_user_id: string | null; person_name: string; start_date: string; end_date: string; note: string | null; created_by: string | null; created_at: string }
         Insert: { id?: string; jobber_user_id?: string | null; person_name: string; start_date: string; end_date: string; note?: string | null; created_by?: string | null; created_at?: string }
@@ -363,6 +399,15 @@ export type Database = {
       }
       quotes: {
         Row: {
+          sent_at: string | null
+          approved_at: string | null
+          viewed_at: string | null
+          lost_at: string | null
+          jobber_subtotal: number | null
+          jobber_plan_subtotal: number | null
+          commission_type: string | null
+          commission_override: number | null
+          commission_note: string | null
           sms_sent_at: string | null
           email_sent_at: string | null
           send_error: string | null
@@ -405,6 +450,15 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          sent_at?: string | null
+          approved_at?: string | null
+          viewed_at?: string | null
+          lost_at?: string | null
+          jobber_subtotal?: number | null
+          jobber_plan_subtotal?: number | null
+          commission_type?: string | null
+          commission_override?: number | null
+          commission_note?: string | null
           sms_sent_at?: string | null
           email_sent_at?: string | null
           send_error?: string | null
@@ -446,6 +500,15 @@ export type Database = {
           user_id: string
         }
         Update: {
+          sent_at?: string | null
+          approved_at?: string | null
+          viewed_at?: string | null
+          lost_at?: string | null
+          jobber_subtotal?: number | null
+          jobber_plan_subtotal?: number | null
+          commission_type?: string | null
+          commission_override?: number | null
+          commission_note?: string | null
           sms_sent_at?: string | null
           email_sent_at?: string | null
           send_error?: string | null

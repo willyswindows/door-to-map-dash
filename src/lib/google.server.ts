@@ -94,27 +94,60 @@ function encodeHeader(v: string) {
   return /^[\x20-\x7e]*$/.test(v) ? v : `=?UTF-8?B?${b64url(v).replace(/-/g, "+").replace(/_/g, "/")}?=`;
 }
 
-export async function sendGmail(opts: { to: string; subject: string; html: string; text: string; fromName: string }) {
+export async function sendGmail(opts: {
+  to: string;
+  cc?: string;
+  subject: string;
+  html: string;
+  text: string;
+  fromName: string;
+  attachments?: { filename: string; mimeType: string; base64: string }[];
+}) {
   const { token, email } = await googleAccess();
-  const boundary = `b_${crypto.randomUUID()}`;
-  const mime = [
-    `From: ${encodeHeader(opts.fromName)} <${email}>`,
-    `To: ${opts.to}`,
-    `Reply-To: ${email}`,
-    `Subject: ${encodeHeader(opts.subject)}`,
-    "MIME-Version: 1.0",
-    `Content-Type: multipart/alternative; boundary="${boundary}"`,
+  const alt = `a_${crypto.randomUUID()}`;
+  const body = [
+    `Content-Type: multipart/alternative; boundary="${alt}"`,
     "",
-    `--${boundary}`,
+    `--${alt}`,
     'Content-Type: text/plain; charset="UTF-8"',
     "",
     opts.text,
-    `--${boundary}`,
+    `--${alt}`,
     'Content-Type: text/html; charset="UTF-8"',
     "",
     opts.html,
-    `--${boundary}--`,
-  ].join("\r\n");
+    `--${alt}--`,
+  ];
+  const headers = [
+    `From: ${encodeHeader(opts.fromName)} <${email}>`,
+    `To: ${opts.to}`,
+    ...(opts.cc ? [`Cc: ${opts.cc}`] : []),
+    `Reply-To: ${email}`,
+    `Subject: ${encodeHeader(opts.subject)}`,
+    "MIME-Version: 1.0",
+  ];
+  let mime: string;
+  if (opts.attachments?.length) {
+    const mixed = `m_${crypto.randomUUID()}`;
+    mime = [
+      ...headers,
+      `Content-Type: multipart/mixed; boundary="${mixed}"`,
+      "",
+      `--${mixed}`,
+      ...body,
+      ...opts.attachments.flatMap((f) => [
+        `--${mixed}`,
+        `Content-Type: ${f.mimeType}; name="${f.filename}"`,
+        `Content-Disposition: attachment; filename="${f.filename}"`,
+        "Content-Transfer-Encoding: base64",
+        "",
+        f.base64.replace(/.{76}/g, "$&\r\n"),
+      ]),
+      `--${mixed}--`,
+    ].join("\r\n");
+  } else {
+    mime = [...headers, ...body].join("\r\n");
+  }
 
   const res = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
     method: "POST",

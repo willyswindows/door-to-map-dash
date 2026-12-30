@@ -7,7 +7,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { CalendarClock, FileText, Send, Trash2 } from "lucide-react";
+import { CalendarClock, FileText, Lightbulb, Send, Trash2 } from "lucide-react";
+import { LeadSheet } from "@/components/LeadSheet";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -62,6 +63,7 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
   const [pinType, setPinType] = useState<PinType>("flyer");
   const [saving, setSaving] = useState(false);
   const [quoting, setQuoting] = useState(false);
+  const [loggingLead, setLoggingLead] = useState(false);
   const [quotes, setQuotes] = useState<
     {
       id: string;
@@ -309,6 +311,10 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
               <FileText className="h-4 w-4 mr-2" />
               Build quote
             </Button>
+            <Button type="button" variant="ghost" className="w-full h-9 text-muted-foreground" onClick={() => setLoggingLead(true)}>
+              <Lightbulb className="h-4 w-4 mr-2" />
+              Can't quote it? Log a lead for the office
+            </Button>
             {quotes.map((q) => (
               <div key={q.id} className="rounded-lg border border-border px-3 py-2 text-sm">
                 <div className="flex items-center justify-between gap-2">
@@ -458,6 +464,7 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
           })()}
         </AlertDialogContent>
       </AlertDialog>
+      <LeadSheet pin={loggingLead ? existing : null} onClose={() => setLoggingLead(false)} />
       <QuoteSheet
         pin={quoting ? existing : null}
         onClose={() => setQuoting(false)}

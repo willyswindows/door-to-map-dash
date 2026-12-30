@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { applyVisitWebhook, markScheduleStale } from "@/lib/schedule.functions";
 import { bookApprovedQuote } from "@/lib/booking.server";
 import { adminDb } from "@/lib/jobber.server";
+import { refreshByJobberQuoteId } from "@/lib/quote-sync.server";
 
 /** Jobber signs each webhook with our app's client secret (HMAC-SHA256, base64). */
 async function validSignature(body: string, signature: string | null) {
@@ -29,7 +30,9 @@ export const Route = createFileRoute("/api/jobber/webhook")({
         const itemId = String(event.itemId ?? "");
         try {
           if (topic.startsWith("VISIT_")) await applyVisitWebhook(topic, itemId);
+          else if (topic === "QUOTE_SENT" || topic === "QUOTE_UPDATE") await refreshByJobberQuoteId(itemId);
           else if (topic === "QUOTE_APPROVED") {
+            await refreshByJobberQuoteId(itemId).catch((e) => console.error("refresh failed", e));
             const result = await bookApprovedQuote(itemId);
             console.log(`QUOTE_APPROVED ${itemId}: ${result}`);
           } else if (topic.startsWith("JOB_")) await markScheduleStale();
