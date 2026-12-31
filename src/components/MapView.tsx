@@ -167,7 +167,8 @@ export function MapView() {
         toast.error("That pin was deleted.");
         return;
       }
-      const pin = { ...(data as PinRecord), profiles: null } as PinWithProfile;
+      const { data: prof } = await supabase.from("profiles").select("full_name, email").eq("id", data.user_id).maybeSingle();
+      const pin = { ...(data as PinRecord), profiles: prof ?? null } as PinWithProfile;
       hasCenteredRef.current = true; // don't let the GPS fix pull the map away
       setPins((prev) => (prev.some((p) => p.id === pin.id) ? prev : [pin, ...prev]));
       setMapCenter([pin.latitude, pin.longitude]);
