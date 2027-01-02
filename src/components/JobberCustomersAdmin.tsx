@@ -59,14 +59,26 @@ export function JobberCustomersAdmin() {
         setBusy(phase === "properties" ? "Importing clients and properties…" : "Importing jobs…");
         let cursor: string | null = null;
         let rows = 0;
+        let waits = 0;
         do {
           const res: Awaited<ReturnType<typeof jobberImportFn>> = await jobberImportFn({ data: { accessToken: await token(), phase, cursor } });
           if (!res.ok) throw new Error(res.error);
           rows += res.rows ?? 0;
           total += res.rows ?? 0;
+          const label = `${phase === "properties" ? "Properties" : "Jobs"}: ${rows} imported`;
+          if (res.throttled) {
+            // Jobber limits how fast we can read. Wait for it to refill, then carry on from the same spot.
+            if (++waits > 30) throw new Error("Jobber kept asking us to slow down. Try again in a few minutes.");
+            cursor = res.next || cursor;
+            setBusy(`${label}… Jobber asked us to slow down, continuing in 20 seconds…`);
+            await new Promise((r) => setTimeout(r, 20_000));
+            continue;
+          }
+          waits = 0;
           cursor = res.next ?? null;
-          setProgress((p) => Math.min(95, p + 4));
-          setBusy(`${phase === "properties" ? "Properties" : "Jobs"}: ${rows} imported…`);
+          setProgress((p) => Math.min(95, p + 3));
+          setBusy(`${label}…`);
+          await new Promise((r) => setTimeout(r, 1_500)); // pace requests so Jobber doesn't throttle
         } while (cursor);
       }
       setProgress(100);

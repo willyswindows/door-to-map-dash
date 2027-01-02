@@ -6,9 +6,9 @@ export const jobberImportFn = createServerFn({ method: "POST" })
   .inputValidator((input: unknown): { accessToken: string; phase: "properties" | "jobs"; cursor: string | null } => {
     const v = input as { accessToken?: unknown; phase?: unknown; cursor?: unknown };
     if (typeof v?.accessToken !== "string" || (v.phase !== "properties" && v.phase !== "jobs")) throw new Error("Bad request");
-    return { accessToken: v.accessToken, phase: v.phase, cursor: typeof v.cursor === "string" ? v.cursor : null };
+    return { accessToken: v.accessToken, phase: v.phase, cursor: typeof v.cursor === "string" && v.cursor ? v.cursor : null };
   })
-  .handler(async ({ data }): Promise<{ ok: boolean; error?: string; rows?: number; next?: string | null; coords?: boolean | null }> => {
+  .handler(async ({ data }): Promise<{ ok: boolean; error?: string; rows?: number; next?: string | null; throttled?: boolean; coords?: boolean | null }> => {
     try {
       const { user } = await requireUser(data.accessToken);
       if (!(await isAdmin(user.id))) return { ok: false, error: "Admins only" };

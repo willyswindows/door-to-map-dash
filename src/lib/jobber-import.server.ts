@@ -80,6 +80,7 @@ export async function importPage(phase: "properties" | "jobs", cursor: string | 
   let after = cursor;
   let rows = 0;
   for (let i = 0; i < pages; i++) {
+    try {
     if (phase === "properties") {
       const r = await withCoordsFallback((wc) =>
         jobberGql<{ properties: { nodes: PropNode[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } } }>(
@@ -111,6 +112,11 @@ export async function importPage(phase: "properties" | "jobs", cursor: string | 
       rows += nodes.length;
       after = r.jobs.pageInfo.hasNextPage ? r.jobs.pageInfo.endCursor : null;
     }
+    } catch (e) {
+      // Jobber rate limit: hand back the last good cursor so the screen waits and carries on from there.
+      if (/throttl/i.test(String(e))) return { rows, next: after ?? cursor ?? "", throttled: true, coords: coordsSupported };
+      throw e;
+    }
     if (!after) break;
   }
   if (!after) {
@@ -125,7 +131,7 @@ export async function importPage(phase: "properties" | "jobs", cursor: string | 
       )
       .eq("id", 1);
   }
-  return { rows, next: after, coords: coordsSupported };
+  return { rows, next: after, throttled: false, coords: coordsSupported };
 }
 
 // ---------- Live updates from webhooks ----------
