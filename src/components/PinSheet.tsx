@@ -7,7 +7,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { CalendarClock, FileText, Lightbulb, Send, Trash2 } from "lucide-react";
+import { CalendarClock, Eye, FileText, Lightbulb, Send, Trash2 } from "lucide-react";
+import { AddressHistory } from "@/components/AddressHistory";
+import { QuoteDetailsDialog } from "@/components/QuoteDetailsDialog";
 import { LeadSheet } from "@/components/LeadSheet";
 import { measureGuardActive } from "@/components/MeasureSheet";
 import {
@@ -65,9 +67,11 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
   const [saving, setSaving] = useState(false);
   const [quoting, setQuoting] = useState(false);
   const [loggingLead, setLoggingLead] = useState(false);
+  const [viewQuote, setViewQuote] = useState<string | null>(null);
   const [quotes, setQuotes] = useState<
     {
       id: string;
+      user_id: string;
       first_name: string;
       last_name: string | null;
       phone: string | null;
@@ -134,7 +138,7 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
   const loadQuotes = async (pinId: string) => {
     const { data } = await supabase
       .from("quotes")
-      .select("id, first_name, last_name, phone, email, plan, first_visit_subtotal, recurring_visit_subtotal, status, send_error, sms_sent_at, email_sent_at, jobber_quote_url, jobber_plan_quote_url, plan_status, slot_start, booking_note, booked_at, created_at")
+      .select("id, user_id, first_name, last_name, phone, email, plan, first_visit_subtotal, recurring_visit_subtotal, status, send_error, sms_sent_at, email_sent_at, jobber_quote_url, jobber_plan_quote_url, plan_status, slot_start, booking_note, booked_at, created_at")
       .eq("pin_id", pinId)
       .order("created_at", { ascending: false });
     setQuotes(data ?? []);
@@ -236,14 +240,14 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
   const cfg = getPinConfig(pinType);
 
   return (
-    <Sheet open={open} onOpenChange={(v) => !v && !quoting && !loggingLead && !slotTarget && sendTarget === null && !measureGuardActive() && onClose()}>
+    <Sheet open={open} onOpenChange={(v) => !v && !quoting && !loggingLead && !slotTarget && sendTarget === null && !viewQuote && !measureGuardActive() && onClose()}>
       <SheetContent
         side="bottom"
         className="rounded-t-3xl max-h-[80vh] overflow-y-auto p-0 z-[1000]"
         // The quote/lead sheet and the measuring map sit on top of this one. Focus moving onto them
         // (e.g. tapping "Use" on the measure map) counts as "outside" here and used to close everything.
-        onInteractOutside={(e) => (quoting || loggingLead || !!slotTarget || sendTarget !== null || measureGuardActive()) && e.preventDefault()}
-        onFocusOutside={(e) => (quoting || loggingLead || !!slotTarget || sendTarget !== null || measureGuardActive()) && e.preventDefault()}
+        onInteractOutside={(e) => (quoting || loggingLead || !!slotTarget || sendTarget !== null || !!viewQuote || measureGuardActive()) && e.preventDefault()}
+        onFocusOutside={(e) => (quoting || loggingLead || !!slotTarget || sendTarget !== null || !!viewQuote || measureGuardActive()) && e.preventDefault()}
       >
         <div className="px-5 pt-5 pb-3 border-b border-border sticky top-0 bg-card z-10">
           <div className="mx-auto h-1.5 w-12 rounded-full bg-muted mb-3" />
@@ -310,17 +314,24 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
           )}
         </div>
 
-        {existing && canEdit && (
+        {existing && (
           <div className="px-5 pb-4 space-y-2">
-            <Button type="button" variant="secondary" className="w-full h-11" onClick={() => setQuoting(true)}>
-              <FileText className="h-4 w-4 mr-2" />
-              Build quote
-            </Button>
-            <Button type="button" variant="ghost" className="w-full h-9 text-muted-foreground" onClick={() => setLoggingLead(true)}>
-              <Lightbulb className="h-4 w-4 mr-2" />
-              Can't quote it? Log a lead for the office
-            </Button>
-            {quotes.map((q) => (
+            {canEdit && (
+              <>
+                <Button type="button" variant="secondary" className="w-full h-11" onClick={() => setQuoting(true)}>
+                  <FileText className="h-4 w-4 mr-2" />
+                  Build quote
+                </Button>
+                <Button type="button" variant="ghost" className="w-full h-9 text-muted-foreground" onClick={() => setLoggingLead(true)}>
+                  <Lightbulb className="h-4 w-4 mr-2" />
+                  Can't quote it? Log a lead for the office
+                </Button>
+              </>
+            )}
+            {quotes.map((q) => {
+              // Anyone can look at a quote; only the rep who made it (or an admin) can act on it.
+              const mine = q.user_id === user?.id || isAdmin;
+              return (
               <div key={q.id} className="rounded-lg border border-border px-3 py-2 text-sm">
                 <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
@@ -339,7 +350,10 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
                       <div className="text-[11px] text-muted-foreground">({fmt$(arrOf(q)!)} A.R.R.)</div>
                     )}
                   </div>
-                  {needsCreate(q) && (
+                  <Button type="button" size="icon" variant="ghost" className="h-8 w-8" onClick={() => setViewQuote(q.id)} aria-label="View quote">
+                    <Eye className="h-4 w-4" />
+                  </Button>
+                  {mine && needsCreate(q) && (
                     <Button
                       type="button"
                       size="sm"
@@ -359,7 +373,7 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
                     {q.booking_note}
                   </div>
                 )}
-                {!q.booked_at && (q.status === "draft" || q.status === "sent" || q.slot_start) && (
+                {mine && !q.booked_at && (q.status === "draft" || q.status === "sent" || q.slot_start) && (
                   <button
                     type="button"
                     onClick={() => setSlotTarget(q)}
@@ -379,7 +393,9 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
                   </div>
                 )}
               </div>
-            ))}
+              );
+            })}
+            <AddressHistory lat={existing.latitude} lng={existing.longitude} address={existing.address ?? null} currentPinId={existing.id} />
           </div>
         )}
 
@@ -470,6 +486,7 @@ export function PinSheet({ draft, existing, onClose, onSaved }: PinSheetProps) {
         </AlertDialogContent>
       </AlertDialog>
       <LeadSheet pin={loggingLead ? existing : null} onClose={() => setLoggingLead(false)} />
+      <QuoteDetailsDialog quoteId={viewQuote} onClose={() => setViewQuote(null)} />
       <QuoteSheet
         pin={quoting ? existing : null}
         onClose={() => setQuoting(false)}

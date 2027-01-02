@@ -14,6 +14,9 @@ import { canMarkPins } from "@/lib/shift-guard";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useRoutes } from "@/hooks/use-routes";
 import { RoutesLayer } from "@/components/RoutesLayer";
+import { CustomersLayer } from "@/components/CustomersLayer";
+import { CustomerSheet } from "@/components/CustomerSheet";
+import type { JobberMatch } from "@/components/AddressHistory";
 import { RouteSaveSheet } from "@/components/RouteSaveSheet";
 import { ComebacksSheet, useComebacks } from "@/components/ComebacksSheet";
 import { housesLabel, isCurrent, polygonView, routeLabel, type RouteStats } from "@/lib/routes";
@@ -117,6 +120,26 @@ export function MapView() {
   const [routeDraw, setRouteDraw] = useState<{ cityId: string; redrawId?: string } | null>(null);
   const [routePolygon, setRoutePolygon] = useState<LatLng[] | null>(null);
   const [viewRouteId, setViewRouteId] = useState<string | null>(null);
+  // Opening a route shows every pin ever logged there (not just the date filter), for retargeting.
+  const [routeHistory, setRouteHistory] = useState(false);
+  const effectiveRange = routeHistory ? 0 : rangeDays;
+  const [showCustomers, setShowCustomers] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("showCustomers") !== "0";
+    } catch {
+      return true;
+    }
+  });
+  const toggleCustomers = () =>
+    setShowCustomers((v) => {
+      try {
+        localStorage.setItem("showCustomers", v ? "0" : "1");
+      } catch {
+        // storage blocked
+      }
+      return !v;
+    });
+  const [customer, setCustomer] = useState<JobberMatch | null>(null);
   const myRoutesToday = useMemo(
     () =>
       assignments
@@ -136,6 +159,7 @@ export function MapView() {
     setMapCenter(v.center);
     setMapZoom(v.zoom);
     setViewRouteId(id);
+    setRouteHistory(true);
   };
   useEffect(() => {
     const drawCity = typeof search?.drawRoute === "string" ? search.drawRoute : null;
@@ -340,10 +364,10 @@ export function MapView() {
     (async () => {
       try {
         const cutoff =
-          rangeDays === -1
+          effectiveRange === -1
             ? startOfTodayIso()
-            : rangeDays > 0
-              ? new Date(Date.now() - rangeDays * 86_400_000).toISOString()
+            : effectiveRange > 0
+              ? new Date(Date.now() - effectiveRange * 86_400_000).toISOString()
               : null;
         const rows = await fetchAllPaged<any>(() => {
           let q = supabase
@@ -369,7 +393,7 @@ export function MapView() {
     return () => {
       active = false;
     };
-  }, [bounds, allowedPinTypes, rangeDays]);
+  }, [bounds, allowedPinTypes, effectiveRange]);
 
 
   // Subscribe to realtime — bump bounds to trigger refetch on any change
@@ -521,6 +545,22 @@ export function MapView() {
                     >
                       {showOnlyMine ? "Showing only my pins" : "Showing all team pins"}
                     </button>
+                    <button
+                      type="button"
+                      onClick={toggleCustomers}
+                      className={cn(
+                        "w-full text-left text-sm font-medium px-3 py-2 rounded-md border transition-colors mt-1.5",
+                        showCustomers ? "bg-emerald-600 text-white border-emerald-600" : "bg-card border-border hover:bg-accent",
+                      )}
+                    >
+                      {showCustomers ? "✓ Showing Jobber customers" : "Jobber customers hidden"}
+                    </button>
+                    {showCustomers && (
+                      <p className="text-[11px] text-muted-foreground px-1 mt-1">
+                        Zoom in to see them. <span className="text-emerald-700 font-semibold">✓</span> done work ·{" "}
+                        <span className="text-sky-700 font-semibold">•</span> booked · <span className="font-semibold">J</span> client, no work yet
+                      </p>
+                    )}
                   </div>
                   <div>
                     <p className="text-xs font-medium text-muted-foreground px-1 mb-1.5">Show pins from</p>
@@ -704,6 +744,15 @@ export function MapView() {
                 }}
               />
               <RoutesLayer routes={routes} cityName={cityName} highlight={highlightRoutes} />
+              <CustomersLayer
+                bounds={bounds}
+                enabled={showCustomers && !drawing}
+                onSelect={(c) => {
+                  setSelected(null);
+                  setDraft(null);
+                  setCustomer(c);
+                }}
+              />
               <ZoneDrawer active={drawing} points={drawPoints} color={drawColor} />
             </PinsMap>
           ) : (
@@ -871,6 +920,19 @@ export function MapView() {
           </Button>
         </div>
       )}
+
+      {routeHistory && !drawing && (
+        <div className="fixed top-[100px] left-1/2 -translate-x-1/2 z-[400]">
+          <button
+            type="button"
+            onClick={() => setRouteHistory(false)}
+            className="flex items-center gap-2 px-3 py-1.5 rounded-full shadow-lg text-xs font-medium bg-card border border-border"
+          >
+            🕘 Showing all-time pins · <span className="text-primary font-semibold">Back to {RANGES.find((r) => r.days === rangeDays)?.short ?? "normal"}</span>
+          </button>
+        </div>
+      )}
+      <CustomerSheet customer={customer} onClose={() => setCustomer(null)} />
 
       {/* Today's zone banner — non-admins only, when assigned to an active zone */}
       {!drawing && myRoutesToday.length > 0 && (

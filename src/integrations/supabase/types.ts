@@ -304,6 +304,24 @@ export type Database = {
         Update: { user_id?: string; period_start?: string; kind?: string; sent_at?: string }
         Relationships: []
       }
+      jobber_properties: {
+        Row: { jobber_property_id: string; jobber_client_id: string | null; client_name: string | null; street: string | null; city: string | null; postal_code: string | null; address: string | null; latitude: number | null; longitude: number | null; geocode_failed: boolean; synced_at: string }
+        Insert: { jobber_property_id: string; jobber_client_id?: string | null; client_name?: string | null; street?: string | null; city?: string | null; postal_code?: string | null; address?: string | null; latitude?: number | null; longitude?: number | null; geocode_failed?: boolean; synced_at?: string }
+        Update: { jobber_property_id?: string; jobber_client_id?: string | null; client_name?: string | null; street?: string | null; city?: string | null; postal_code?: string | null; address?: string | null; latitude?: number | null; longitude?: number | null; geocode_failed?: boolean; synced_at?: string }
+        Relationships: []
+      }
+      jobber_jobs: {
+        Row: { jobber_job_id: string; jobber_property_id: string | null; job_number: number | null; title: string | null; status: string | null; created_at: string | null; start_at: string | null; completed_at: string | null; synced_at: string }
+        Insert: { jobber_job_id: string; jobber_property_id?: string | null; job_number?: number | null; title?: string | null; status?: string | null; created_at?: string | null; start_at?: string | null; completed_at?: string | null; synced_at?: string }
+        Update: { jobber_job_id?: string; jobber_property_id?: string | null; job_number?: number | null; title?: string | null; status?: string | null; created_at?: string | null; start_at?: string | null; completed_at?: string | null; synced_at?: string }
+        Relationships: []
+      }
+      jobber_import_state: {
+        Row: { id: number; properties_done_at: string | null; jobs_done_at: string | null; properties_count: number | null; jobs_count: number | null }
+        Insert: { id?: number; properties_done_at?: string | null; jobs_done_at?: string | null; properties_count?: number | null; jobs_count?: number | null }
+        Update: { id?: number; properties_done_at?: string | null; jobs_done_at?: string | null; properties_count?: number | null; jobs_count?: number | null }
+        Relationships: []
+      }
       time_off: {
         Row: { id: string; jobber_user_id: string | null; person_name: string; start_date: string; end_date: string; note: string | null; created_by: string | null; created_at: string }
         Insert: { id?: string; jobber_user_id?: string | null; person_name: string; start_date: string; end_date: string; note?: string | null; created_by?: string | null; created_at?: string }
@@ -723,7 +741,10 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      jobber_property_summary: {
+        Row: { jobber_property_id: string; jobber_client_id: string | null; client_name: string | null; street: string | null; city: string | null; postal_code: string | null; address: string | null; latitude: number | null; longitude: number | null; geocode_failed: boolean; synced_at: string; jobs_done: number; jobs_open: number; last_done_at: string | null }
+        Relationships: []
+      }
     }
     Functions: {
       reorder_routes: { Args: { _city: string; _ids: string[] }; Returns: undefined }

@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { SchedulingAdmin } from "@/components/SchedulingAdmin";
+import { JobberCustomersAdmin } from "@/components/JobberCustomersAdmin";
 import { InvoiceDetailsForm, useInvoiceProfile } from "@/components/InvoiceDetailsForm";
 import { startGoogleConnectFn, startJobberConnectFn } from "@/lib/jobber.functions";
 import { useAuth, ROLE_LABELS } from "@/contexts/AuthContext";
@@ -187,6 +188,7 @@ function ProfilePage() {
       )}
 
       {isAdmin && <SchedulingAdmin />}
+      {isAdmin && <JobberCustomersAdmin />}
 
       {/* Integrations — skeleton/placeholder UI */}
       <section className="mt-6">

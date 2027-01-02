@@ -85,13 +85,16 @@ function useCommissionData() {
     profile: null,
     repRates: new Map(),
   });
-  const { user } = useAuth();
+  const { user, isAdmin } = useAuth();
 
   const reload = useCallback(async () => {
     if (!user) return;
     const [s, q, l, a, inv, prof, mine, rr] = await Promise.all([
       supabase.from("commission_settings").select("*").eq("id", 1).maybeSingle(),
-      supabase.from("quotes").select(QUOTE_COMMISSION_COLUMNS).not("approved_at", "is", null),
+      // Reps can read every quote now (for door history), so only pull their own here.
+      isAdmin
+        ? supabase.from("quotes").select(QUOTE_COMMISSION_COLUMNS).not("approved_at", "is", null)
+        : supabase.from("quotes").select(QUOTE_COMMISSION_COLUMNS).not("approved_at", "is", null).eq("user_id", user.id),
       supabase.from("leads").select(`${LEAD_COMMISSION_COLUMNS}, phone, email, created_at, jobber_job_number, office_note`).order("created_at", { ascending: false }),
       supabase.from("commission_adjustments").select(ADJUSTMENT_COLUMNS),
       supabase.from("commission_invoices").select("*").order("period_start", { ascending: false }),
@@ -111,7 +114,7 @@ function useCommissionData() {
       profile: (mine.data as InvoiceProfile | null) ?? null,
       repRates: new Map((rr.data ?? []).map((r) => [r.user_id, r as RepRates])),
     });
-  }, [user]);
+  }, [user, isAdmin]);
 
   useEffect(() => {
     void reload();

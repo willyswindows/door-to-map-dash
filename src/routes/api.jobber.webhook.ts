@@ -3,6 +3,7 @@ import { applyVisitWebhook, markScheduleStale } from "@/lib/schedule.functions";
 import { bookApprovedQuote } from "@/lib/booking.server";
 import { adminDb } from "@/lib/jobber.server";
 import { handleJobDestroyed, refreshByJobberQuoteId } from "@/lib/quote-sync.server";
+import { deleteJob, deleteProperty, syncClient, syncJob, syncProperty } from "@/lib/jobber-import.server";
 
 /** Jobber signs each webhook with our app's client secret (HMAC-SHA256, base64). */
 async function validSignature(body: string, signature: string | null) {
@@ -37,8 +38,14 @@ export const Route = createFileRoute("/api/jobber/webhook")({
             console.log(`QUOTE_APPROVED ${itemId}: ${result}`);
           } else if (topic === "JOB_DESTROY") {
             console.log(`JOB_DESTROY ${itemId}: ${await handleJobDestroyed(itemId)}`);
+            await deleteJob(itemId);
             await markScheduleStale();
-          } else if (topic.startsWith("JOB_")) await markScheduleStale();
+          } else if (topic.startsWith("JOB_")) {
+            await markScheduleStale();
+            await syncJob(itemId);
+          } else if (topic === "PROPERTY_DESTROY") await deleteProperty(itemId);
+          else if (topic.startsWith("PROPERTY_")) await syncProperty(itemId);
+          else if (topic === "CLIENT_UPDATE") await syncClient(itemId);
         } catch (e) {
           // Record the failure on the quote where we can, so the office sees it in the app.
           console.error(`Jobber webhook ${topic} ${itemId} failed:`, e);
