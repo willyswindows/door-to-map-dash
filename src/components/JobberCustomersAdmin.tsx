@@ -60,7 +60,7 @@ export function JobberCustomersAdmin() {
         let cursor: string | null = null;
         let rows = 0;
         let waits = 0;
-        do {
+        for (;;) {
           const res: Awaited<ReturnType<typeof jobberImportFn>> = await jobberImportFn({ data: { accessToken: await token(), phase, cursor } });
           if (!res.ok) throw new Error(res.error);
           rows += res.rows ?? 0;
@@ -78,8 +78,9 @@ export function JobberCustomersAdmin() {
           cursor = res.next ?? null;
           setProgress((p) => Math.min(95, p + 3));
           setBusy(`${label}…`);
+          if (!cursor) break;
           await new Promise((r) => setTimeout(r, 1_500)); // pace requests so Jobber doesn't throttle
-        } while (cursor);
+        }
       }
       setProgress(100);
       toast.success(`Imported ${total} records from Jobber`);
