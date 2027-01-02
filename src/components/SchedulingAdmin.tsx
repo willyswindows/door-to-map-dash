@@ -31,7 +31,7 @@ function LiveUpdates() {
       setTopics(res?.ok ? res.topics ?? [] : []);
     })();
   }, []);
-  const on = (topics?.length ?? 0) >= 14;
+  const on = (topics?.length ?? 0) >= 15;
   const turnOn = async () => {
     setBusy(true);
     const res = await registerWebhooksFn({ data: { accessToken: await token(), origin: window.location.origin } }).catch(() => null);

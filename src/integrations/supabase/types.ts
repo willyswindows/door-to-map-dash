@@ -311,9 +311,9 @@ export type Database = {
         Relationships: []
       }
       jobber_jobs: {
-        Row: { jobber_job_id: string; jobber_property_id: string | null; job_number: number | null; title: string | null; status: string | null; created_at: string | null; start_at: string | null; completed_at: string | null; synced_at: string }
-        Insert: { jobber_job_id: string; jobber_property_id?: string | null; job_number?: number | null; title?: string | null; status?: string | null; created_at?: string | null; start_at?: string | null; completed_at?: string | null; synced_at?: string }
-        Update: { jobber_job_id?: string; jobber_property_id?: string | null; job_number?: number | null; title?: string | null; status?: string | null; created_at?: string | null; start_at?: string | null; completed_at?: string | null; synced_at?: string }
+        Row: { jobber_job_id: string; jobber_property_id: string | null; job_number: number | null; title: string | null; status: string | null; created_at: string | null; start_at: string | null; completed_at: string | null; synced_at: string; job_type: string | null; visits_completed: number; last_completed_at: string | null; future_visits: number; unscheduled_visits: number }
+        Insert: { jobber_job_id: string; jobber_property_id?: string | null; job_number?: number | null; title?: string | null; status?: string | null; created_at?: string | null; start_at?: string | null; completed_at?: string | null; synced_at?: string; job_type?: string | null; visits_completed?: number; last_completed_at?: string | null; future_visits?: number; unscheduled_visits?: number }
+        Update: { jobber_job_id?: string; jobber_property_id?: string | null; job_number?: number | null; title?: string | null; status?: string | null; created_at?: string | null; start_at?: string | null; completed_at?: string | null; synced_at?: string; job_type?: string | null; visits_completed?: number; last_completed_at?: string | null; future_visits?: number; unscheduled_visits?: number }
         Relationships: []
       }
       jobber_import_state: {
@@ -742,7 +742,7 @@ export type Database = {
     }
     Views: {
       jobber_property_summary: {
-        Row: { jobber_property_id: string; jobber_client_id: string | null; client_name: string | null; street: string | null; city: string | null; postal_code: string | null; address: string | null; latitude: number | null; longitude: number | null; geocode_failed: boolean; synced_at: string; jobs_done: number; jobs_open: number; last_done_at: string | null }
+        Row: { jobber_property_id: string; jobber_client_id: string | null; client_name: string | null; street: string | null; city: string | null; postal_code: string | null; address: string | null; latitude: number | null; longitude: number | null; geocode_failed: boolean; synced_at: string; jobs_done: number; jobs_open: number; last_done_at: string | null; is_plan_member: boolean | null; plan_title: string | null }
         Relationships: []
       }
     }

@@ -557,7 +557,8 @@ export function MapView() {
                     </button>
                     {showCustomers && (
                       <p className="text-[11px] text-muted-foreground px-1 mt-1">
-                        Zoom in to see them. <span className="text-emerald-700 font-semibold">✓</span> done work ·{" "}
+                        Zoom in to see them. <span className="text-violet-700 font-semibold">P</span> plan member ·{" "}
+                        <span className="text-emerald-700 font-semibold">✓</span> done work ·{" "}
                         <span className="text-sky-700 font-semibold">•</span> booked · <span className="font-semibold">J</span> client, no work yet
                       </p>
                     )}

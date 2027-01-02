@@ -3,7 +3,7 @@ import { applyVisitWebhook, markScheduleStale } from "@/lib/schedule.functions";
 import { bookApprovedQuote } from "@/lib/booking.server";
 import { adminDb } from "@/lib/jobber.server";
 import { handleJobDestroyed, refreshByJobberQuoteId } from "@/lib/quote-sync.server";
-import { deleteJob, deleteProperty, syncClient, syncJob, syncProperty } from "@/lib/jobber-import.server";
+import { deleteJob, deleteProperty, syncClient, syncJob, syncJobOfVisit, syncProperty } from "@/lib/jobber-import.server";
 
 /** Jobber signs each webhook with our app's client secret (HMAC-SHA256, base64). */
 async function validSignature(body: string, signature: string | null) {
@@ -30,7 +30,11 @@ export const Route = createFileRoute("/api/jobber/webhook")({
         const topic = String(event.topic ?? "");
         const itemId = String(event.itemId ?? "");
         try {
-          if (topic.startsWith("VISIT_")) await applyVisitWebhook(topic, itemId);
+          if (topic.startsWith("VISIT_")) {
+            await applyVisitWebhook(topic, itemId);
+            // Completing or moving a visit changes the house's customer status.
+            if (topic !== "VISIT_DESTROY") await syncJobOfVisit(itemId).catch((e) => console.error("job refresh failed", e));
+          }
           else if (topic === "QUOTE_SENT" || topic === "QUOTE_UPDATE") await refreshByJobberQuoteId(itemId);
           else if (topic === "QUOTE_APPROVED") {
             await refreshByJobberQuoteId(itemId).catch((e) => console.error("refresh failed", e));

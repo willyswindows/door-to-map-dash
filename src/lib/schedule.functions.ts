@@ -324,7 +324,7 @@ export const jobberUsersFn = createServerFn({ method: "POST" })
     }
   });
 
-const WEBHOOK_TOPICS = ["VISIT_CREATE", "VISIT_UPDATE", "VISIT_DESTROY", "QUOTE_APPROVED", "QUOTE_SENT", "QUOTE_UPDATE", "JOB_UPDATE", "JOB_DESTROY", "JOB_CREATE", "JOB_CLOSED", "PROPERTY_CREATE", "PROPERTY_UPDATE", "PROPERTY_DESTROY", "CLIENT_UPDATE"];
+const WEBHOOK_TOPICS = ["VISIT_CREATE", "VISIT_UPDATE", "VISIT_DESTROY", "QUOTE_APPROVED", "QUOTE_SENT", "QUOTE_UPDATE", "JOB_UPDATE", "JOB_DESTROY", "JOB_CREATE", "JOB_CLOSED", "PROPERTY_CREATE", "PROPERTY_UPDATE", "PROPERTY_DESTROY", "CLIENT_UPDATE", "VISIT_COMPLETE"];
 
 /** Whether Jobber is sending live updates to the app (admins only). */
 export const webhookStatusFn = createServerFn({ method: "POST" })

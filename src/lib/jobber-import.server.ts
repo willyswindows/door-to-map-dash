@@ -15,6 +15,9 @@ type JobNode = {
   createdAt?: string | null;
   startAt?: string | null;
   completedAt?: string | null;
+  jobType?: string | null;
+  visitsInfo?: { futureCount?: number | null; unscheduledCount?: number | null } | null;
+  visits?: { totalCount?: number | null; nodes?: { completedAt?: string | null }[] } | null;
   property?: { id: string } | null;
 };
 
@@ -24,7 +27,8 @@ let coordsSupported: boolean | null = null;
 
 const propFields = (withCoords: boolean) =>
   `id address { ${withCoords ? ADDRESS_FIELDS_WITH_COORDS : ADDRESS_FIELDS} } client { id name companyName isCompany }`;
-const JOB_FIELDS = "id jobNumber title jobStatus createdAt startAt completedAt property { id }";
+const JOB_FIELDS =
+  "id jobNumber title jobStatus jobType createdAt startAt completedAt property { id } visitsInfo { futureCount unscheduledCount } visits(filter: { status: COMPLETED }, first: 20) { totalCount nodes { completedAt } }";
 
 /** Run a query that asks for coordinates; if this Jobber API version has none, ask without. */
 async function withCoordsFallback<T>(run: (withCoords: boolean) => Promise<T>): Promise<T> {
@@ -70,6 +74,11 @@ function jobRow(n: JobNode) {
     created_at: n.createdAt ?? null,
     start_at: n.startAt ?? null,
     completed_at: n.completedAt ?? null,
+    job_type: n.jobType ? String(n.jobType).toLowerCase() : null,
+    visits_completed: n.visits?.totalCount ?? 0,
+    last_completed_at: (n.visits?.nodes ?? []).map((v) => v.completedAt).filter(Boolean).sort().pop() ?? null,
+    future_visits: n.visitsInfo?.futureCount ?? 0,
+    unscheduled_visits: n.visitsInfo?.unscheduledCount ?? 0,
     synced_at: new Date().toISOString(),
   };
 }
@@ -101,7 +110,7 @@ export async function importPage(phase: "properties" | "jobs", cursor: string | 
       after = r.properties.pageInfo.hasNextPage ? r.properties.pageInfo.endCursor : null;
     } else {
       const r = await jobberGql<{ jobs: { nodes: JobNode[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } } }>(
-        `query($after: String) { jobs(first: 50, after: $after) { nodes { ${JOB_FIELDS} } pageInfo { hasNextPage endCursor } } }`,
+        `query($after: String) { jobs(first: 25, after: $after) { nodes { ${JOB_FIELDS} } pageInfo { hasNextPage endCursor } } }`,
         { after },
       );
       const nodes = r.jobs.nodes ?? [];
@@ -170,4 +179,9 @@ export async function syncJob(id: string) {
 
 export async function deleteJob(id: string) {
   await adminDb().from("jobber_jobs").delete().eq("jobber_job_id", id);
+}
+
+export async function syncJobOfVisit(visitId: string) {
+  const r = await jobberGql<{ visit: { job?: { id: string } | null } | null }>(`query($id: EncodedId!) { visit(id: $id) { job { id } } }`, { id: visitId });
+  if (r.visit?.job?.id) await syncJob(r.visit.job.id);
 }

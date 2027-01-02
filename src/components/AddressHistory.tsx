@@ -16,8 +16,10 @@ export type JobberMatch = {
   jobs_done: number;
   jobs_open: number;
   last_done_at: string | null;
+  is_plan_member: boolean | null;
+  plan_title: string | null;
 };
-type JobberJob = { jobber_job_id: string; job_number: number | null; title: string | null; status: string | null; created_at: string | null; start_at: string | null; completed_at: string | null };
+type JobberJob = { jobber_job_id: string; job_number: number | null; title: string | null; status: string | null; job_type: string | null; created_at: string | null; start_at: string | null; completed_at: string | null; visits_completed: number; last_completed_at: string | null; future_visits: number; unscheduled_visits: number };
 type PastPin = { id: string; user_id: string; pin_type: string; created_at: string; updated_at: string };
 type PastEvent = { id: string; pin_id: string; user_id: string; pin_type: string; created_at: string };
 type PastQuote = { id: string; pin_id: string | null; user_id: string; first_name: string; last_name: string | null; plan: string; status: string; plan_status: string | null; first_visit_subtotal: number; created_at: string; booked_at: string | null; cancelled_at: string | null };
@@ -45,7 +47,7 @@ export async function findJobberProperty(lat: number, lng: number, address: stri
   const [{ data: near }, byNumber] = await Promise.all([
     supabase
       .from("jobber_property_summary")
-      .select("jobber_property_id, client_name, address, street, latitude, longitude, jobs_done, jobs_open, last_done_at")
+      .select("jobber_property_id, client_name, address, street, latitude, longitude, jobs_done, jobs_open, last_done_at, is_plan_member, plan_title")
       .gte("latitude", lat - span)
       .lte("latitude", lat + span)
       .gte("longitude", lng - span * 1.6)
@@ -54,7 +56,7 @@ export async function findJobberProperty(lat: number, lng: number, address: stri
     key
       ? supabase
           .from("jobber_property_summary")
-          .select("jobber_property_id, client_name, address, street, latitude, longitude, jobs_done, jobs_open, last_done_at")
+          .select("jobber_property_id, client_name, address, street, latitude, longitude, jobs_done, jobs_open, last_done_at, is_plan_member, plan_title")
           .ilike("street", `${key.num} %`)
           .limit(20)
       : Promise.resolve({ data: [] as JobberMatch[] }),
@@ -108,11 +110,12 @@ export function AddressHistory({
       if (match) {
         const { data } = await supabase
           .from("jobber_jobs")
-          .select("jobber_job_id, job_number, title, status, created_at, start_at, completed_at")
+          .select("jobber_job_id, job_number, title, status, job_type, created_at, start_at, completed_at, visits_completed, last_completed_at, future_visits, unscheduled_visits")
           .eq("jobber_property_id", match.jobber_property_id);
-        const sorted = ((data ?? []) as JobberJob[]).sort((a, b) =>
-          (b.completed_at ?? b.start_at ?? b.created_at ?? "").localeCompare(a.completed_at ?? a.start_at ?? a.created_at ?? ""),
-        );
+        // A job whose visit day passed but was never marked complete doesn't count for anything, so leave it out.
+        const sorted = ((data ?? []) as JobberJob[])
+          .filter((j) => jobState(j) !== null)
+          .sort((a, b) => (jobWhen(b) ?? "").localeCompare(jobWhen(a) ?? ""));
         if (live) setJobs(sorted);
       }
 
@@ -171,7 +174,9 @@ export function AddressHistory({
       ) : jobber ? (
         <div className="rounded-lg bg-card border border-border p-2.5">
           <div className="flex items-start gap-2">
-            {jobber.jobs_done > 0 ? (
+            {jobber.is_plan_member ? (
+              <CheckCircle2 className="h-5 w-5 text-violet-600 shrink-0" />
+            ) : jobber.jobs_done > 0 ? (
               <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
             ) : (
               <CircleDashed className="h-5 w-5 text-muted-foreground shrink-0" />
@@ -179,11 +184,16 @@ export function AddressHistory({
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold">{jobber.client_name ?? "Jobber client"}</p>
               <p className="text-xs text-muted-foreground">
+                {jobber.is_plan_member
+                  ? `Plan member${jobber.plan_title ? ` (${jobber.plan_title})` : ""}`
+                  : jobber.jobs_done > 0
+                    ? "Past customer"
+                    : jobber.jobs_open > 0
+                      ? "Booked, not done yet"
+                      : "In Jobber, but we haven't done work here"}
                 {jobber.jobs_done > 0
-                  ? `Past customer · ${jobber.jobs_done} job${jobber.jobs_done === 1 ? "" : "s"} done${jobber.last_done_at ? `, last ${format(new Date(jobber.last_done_at), "MMM yyyy")}` : ""}`
-                  : jobber.jobs_open > 0
-                    ? "Has a job booked, not done yet"
-                    : "In Jobber, but we haven't done work here"}
+                  ? ` · ${jobber.jobs_done} job${jobber.jobs_done === 1 ? "" : "s"} done${jobber.last_done_at ? `, last ${format(new Date(jobber.last_done_at), "MMM yyyy")}` : ""}`
+                  : ""}
                 {jobber.jobs_done > 0 && jobber.jobs_open > 0 ? " · more booked" : ""}
               </p>
             </div>
@@ -197,17 +207,20 @@ export function AddressHistory({
               {showJobs && (
                 <ul className="mt-1.5 space-y-1">
                   {jobs.map((j) => {
-                    const when = j.completed_at ?? j.start_at ?? j.created_at;
-                    const done = !!j.completed_at || j.status === "archived" || j.status === "requires_invoicing";
+                    const state = jobState(j)!;
+                    const when = jobWhen(j);
                     return (
                       <li key={j.jobber_job_id} className="text-xs flex justify-between gap-2">
                         <span className="truncate">
                           {j.title || "Job"}
                           {j.job_number ? <span className="text-muted-foreground"> #{j.job_number}</span> : null}
                         </span>
-                        <span className={`shrink-0 ${done ? "text-emerald-700" : "text-sky-700"}`}>
-                          {done ? "Done" : "Booked"}
-                          {when ? ` ${format(new Date(when), "MMM yyyy")}` : ""}
+                        <span className={`shrink-0 ${state === "done" ? "text-emerald-700" : "text-sky-700"}`}>
+                          {state === "done"
+                            ? `Done${j.visits_completed > 1 ? ` ×${j.visits_completed}` : ""}${when ? ` · last ${format(new Date(when), "MMM yyyy")}` : ""}`
+                            : j.future_visits > 0 && j.start_at
+                              ? `Booked ${format(new Date(j.start_at), "MMM d")}`
+                              : "Booked, not scheduled"}
                         </span>
                       </li>
                     );
@@ -283,4 +296,14 @@ export function AddressHistory({
       <QuoteDetailsDialog quoteId={openQuote} onClose={() => setOpenQuote(null)} />
     </div>
   );
+}
+
+/** done = a visit marked complete; booked = future or unscheduled visits; null = neither (e.g. visit passed, never marked complete). */
+function jobState(j: JobberJob): "done" | "booked" | null {
+  if (j.visits_completed > 0 || j.completed_at) return "done";
+  if (j.future_visits > 0 || j.unscheduled_visits > 0) return "booked";
+  return null;
+}
+function jobWhen(j: JobberJob) {
+  return jobState(j) === "done" ? (j.last_completed_at ?? j.completed_at) : j.start_at ?? j.created_at;
 }
